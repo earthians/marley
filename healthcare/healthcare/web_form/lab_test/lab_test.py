@@ -11,6 +11,7 @@ def get_list_context(context):
 
 
 def get_lab_test_list(doctype, txt, filters, limit_start, limit_page_length=20, order_by="modified desc"):
+<<<<<<< HEAD
 	patient = get_patient()
 	lab_tests = frappe.db.sql(
 		"""select * from `tabLab Test`
@@ -19,6 +20,12 @@ def get_lab_test_list(doctype, txt, filters, limit_start, limit_page_length=20, 
 		as_dict=True,
 	)
 	return lab_tests
+=======
+	patient = get_portal_patient()
+	if not patient:
+		return []
+	return frappe.get_all("Lab Test", filters={"patient": patient}, fields=["*"], order_by="result_date")
+>>>>>>> 6e4545b (refactor: read single records and portal lists with ORM calls instead of raw SQL)
 
 
 def get_patient():
