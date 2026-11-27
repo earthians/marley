@@ -97,20 +97,16 @@ class TherapyType(Document):
 		if not body_parts:
 			frappe.throw(_("Please select at least one body part in Therapy For before adding exercises."))
 
-		exercises = frappe.db.sql(
-			"""
-				SELECT DISTINCT
-					b.parent, e.name, e.difficulty_level
-				FROM
-				 	`tabExercise Type` e, `tabBody Part Link` b
-				WHERE
-					b.body_part IN %(body_parts)s AND b.parent=e.name
-			""",
-			{"body_parts": body_parts},
-			as_dict=1,
-		)
-
-		return exercises
+		exercise = frappe.qb.DocType("Exercise Type")
+		body_part = frappe.qb.DocType("Body Part Link")
+		return (
+			frappe.qb.from_(exercise)
+			.inner_join(body_part)
+			.on(body_part.parent == exercise.name)
+			.select(body_part.parent, exercise.name, exercise.difficulty_level)
+			.distinct()
+			.where(body_part.body_part.isin(body_parts))
+		).run(as_dict=True)
 
 
 def create_item_from_therapy(doc):
