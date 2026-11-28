@@ -156,6 +156,8 @@ def make_sales_invoice(reference_name: str, patient: str, company: str, therapy_
 	si.company = company
 	si.patient = patient
 	si.customer = frappe.db.get_value("Patient", patient, "customer")
+	frappe.has_permission("Therapy Plan", "read", reference_name, throw=True)
+	si.ref_practitioner = frappe.db.get_value("Therapy Plan", reference_name, "practitioner")
 	si.selling_price_list = get_party_details(
 		si.customer, company=company, price_list=si.selling_price_list, doctype=si.doctype
 	).get("selling_price_list")
