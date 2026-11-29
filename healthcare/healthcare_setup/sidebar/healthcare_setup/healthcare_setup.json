@@ -506,6 +506,21 @@
   },
   {
    "added": 0,
+   "child": 1,
+   "collapsible": 1,
+   "hidden": 0,
+   "indent": 0,
+   "is_default_module": 0,
+   "keep_closed": 0,
+   "label": "Clinical Questionnaire",
+   "link_to": "Clinical Questionnaire",
+   "link_type": "DocType",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
    "child": 0,
    "collapsible": 1,
    "hidden": 0,
@@ -805,7 +820,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-24 08:49:31.294547",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare Setup",
  "name": "Healthcare Setup",

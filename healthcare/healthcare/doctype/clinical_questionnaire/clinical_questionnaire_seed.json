@@ -1,0 +1,671 @@
+{
+ "answer_codes": [
+  {
+   "code": "LA33-6",
+   "display": "Yes"
+  },
+  {
+   "code": "LA32-8",
+   "display": "No"
+  }
+ ],
+ "observation_templates": [
+  {
+   "observation": "PHQ-9 Total Score",
+   "abbr": "PHQ9",
+   "loinc": "44261-6",
+   "display": "Patient Health Clinical Questionnaire 9 item (PHQ-9) total score [Reported]",
+   "ranges": [
+    {
+     "from": 0,
+     "to": 4,
+     "interpretation": "Minimal",
+     "color": "#30A66D"
+    },
+    {
+     "from": 5,
+     "to": 9,
+     "interpretation": "Mild",
+     "color": "#D4A72C"
+    },
+    {
+     "from": 10,
+     "to": 14,
+     "interpretation": "Moderate",
+     "color": "#E86C13"
+    },
+    {
+     "from": 15,
+     "to": 19,
+     "interpretation": "Moderately severe",
+     "color": "#E03636"
+    },
+    {
+     "from": 20,
+     "to": 27,
+     "interpretation": "Severe",
+     "color": "#E03636"
+    }
+   ]
+  },
+  {
+   "observation": "GAD-7 Total Score",
+   "abbr": "GAD7",
+   "loinc": "70274-6",
+   "display": "Generalized anxiety disorder 7 item (GAD-7) total score [Reported.PHQ]",
+   "ranges": [
+    {
+     "from": 0,
+     "to": 4,
+     "interpretation": "Minimal",
+     "color": "#30A66D"
+    },
+    {
+     "from": 5,
+     "to": 9,
+     "interpretation": "Mild",
+     "color": "#D4A72C"
+    },
+    {
+     "from": 10,
+     "to": 14,
+     "interpretation": "Moderate",
+     "color": "#E86C13"
+    },
+    {
+     "from": 15,
+     "to": 21,
+     "interpretation": "Severe",
+     "color": "#E03636"
+    }
+   ]
+  }
+ ],
+ "clinical_questionnaires": [
+  {
+   "title": "PHQ-9 Depression Screening",
+   "items": [
+    {
+     "link_id": "1",
+     "text": "Little interest or pleasure in doing things",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "2",
+     "text": "Feeling down, depressed, or hopeless",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "3",
+     "text": "Trouble falling or staying asleep, or sleeping too much",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "4",
+     "text": "Feeling tired or having little energy",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "5",
+     "text": "Poor appetite or overeating",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "6",
+     "text": "Feeling bad about yourself, or that you are a failure or have let yourself or your family down",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "7",
+     "text": "Trouble concentrating on things, such as reading the newspaper or watching television",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "8",
+     "text": "Moving or speaking so slowly that other people could have noticed, or being so fidgety or restless that you have been moving around a lot more than usual",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "9",
+     "text": "Thoughts that you would be better off dead, or of hurting yourself in some way",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    }
+   ],
+   "answer_options": [
+    {
+     "link_id": "1",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "1",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1
+    },
+    {
+     "link_id": "1",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2
+    },
+    {
+     "link_id": "1",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3
+    },
+    {
+     "link_id": "2",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "2",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1
+    },
+    {
+     "link_id": "2",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2
+    },
+    {
+     "link_id": "2",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3
+    },
+    {
+     "link_id": "3",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "3",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1
+    },
+    {
+     "link_id": "3",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2
+    },
+    {
+     "link_id": "3",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3
+    },
+    {
+     "link_id": "4",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "4",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1
+    },
+    {
+     "link_id": "4",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2
+    },
+    {
+     "link_id": "4",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3
+    },
+    {
+     "link_id": "5",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "5",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1
+    },
+    {
+     "link_id": "5",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2
+    },
+    {
+     "link_id": "5",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3
+    },
+    {
+     "link_id": "6",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "6",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1
+    },
+    {
+     "link_id": "6",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2
+    },
+    {
+     "link_id": "6",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3
+    },
+    {
+     "link_id": "7",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "7",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1
+    },
+    {
+     "link_id": "7",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2
+    },
+    {
+     "link_id": "7",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3
+    },
+    {
+     "link_id": "8",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "8",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1
+    },
+    {
+     "link_id": "8",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2
+    },
+    {
+     "link_id": "8",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3
+    },
+    {
+     "link_id": "9",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "PHQ-9",
+     "score": 0
+    },
+    {
+     "link_id": "9",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "PHQ-9",
+     "score": 1,
+     "alert": 1
+    },
+    {
+     "link_id": "9",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "PHQ-9",
+     "score": 2,
+     "alert": 1
+    },
+    {
+     "link_id": "9",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "PHQ-9",
+     "score": 3,
+     "alert": 1
+    }
+   ],
+   "applies_to": [
+    {
+     "document_type": "Patient Encounter"
+    }
+   ],
+   "scores": [
+    {
+     "score_group": "PHQ-9",
+     "observation_template": "PHQ-9 Total Score"
+    }
+   ],
+   "answer_code_system": "LOINC"
+  },
+  {
+   "title": "GAD-7 Anxiety Screening",
+   "items": [
+    {
+     "link_id": "1",
+     "text": "Feeling nervous, anxious, or on edge",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "2",
+     "text": "Not being able to stop or control worrying",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "3",
+     "text": "Worrying too much about different things",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "4",
+     "text": "Trouble relaxing",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "5",
+     "text": "Being so restless that it is hard to sit still",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "6",
+     "text": "Becoming easily annoyed or irritable",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    },
+    {
+     "link_id": "7",
+     "text": "Feeling afraid, as if something awful might happen",
+     "required": 1,
+     "group_label": "Over the last 2 weeks, how often have you been bothered by:"
+    }
+   ],
+   "answer_options": [
+    {
+     "link_id": "1",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "GAD-7",
+     "score": 0
+    },
+    {
+     "link_id": "1",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "GAD-7",
+     "score": 1
+    },
+    {
+     "link_id": "1",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "GAD-7",
+     "score": 2
+    },
+    {
+     "link_id": "1",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "GAD-7",
+     "score": 3
+    },
+    {
+     "link_id": "2",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "GAD-7",
+     "score": 0
+    },
+    {
+     "link_id": "2",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "GAD-7",
+     "score": 1
+    },
+    {
+     "link_id": "2",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "GAD-7",
+     "score": 2
+    },
+    {
+     "link_id": "2",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "GAD-7",
+     "score": 3
+    },
+    {
+     "link_id": "3",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "GAD-7",
+     "score": 0
+    },
+    {
+     "link_id": "3",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "GAD-7",
+     "score": 1
+    },
+    {
+     "link_id": "3",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "GAD-7",
+     "score": 2
+    },
+    {
+     "link_id": "3",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "GAD-7",
+     "score": 3
+    },
+    {
+     "link_id": "4",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "GAD-7",
+     "score": 0
+    },
+    {
+     "link_id": "4",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "GAD-7",
+     "score": 1
+    },
+    {
+     "link_id": "4",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "GAD-7",
+     "score": 2
+    },
+    {
+     "link_id": "4",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "GAD-7",
+     "score": 3
+    },
+    {
+     "link_id": "5",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "GAD-7",
+     "score": 0
+    },
+    {
+     "link_id": "5",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "GAD-7",
+     "score": 1
+    },
+    {
+     "link_id": "5",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "GAD-7",
+     "score": 2
+    },
+    {
+     "link_id": "5",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "GAD-7",
+     "score": 3
+    },
+    {
+     "link_id": "6",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "GAD-7",
+     "score": 0
+    },
+    {
+     "link_id": "6",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "GAD-7",
+     "score": 1
+    },
+    {
+     "link_id": "6",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "GAD-7",
+     "score": 2
+    },
+    {
+     "link_id": "6",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "GAD-7",
+     "score": 3
+    },
+    {
+     "link_id": "7",
+     "display": "Not at all",
+     "code": "LA6568-5",
+     "score_group": "GAD-7",
+     "score": 0
+    },
+    {
+     "link_id": "7",
+     "display": "Several days",
+     "code": "LA6569-3",
+     "score_group": "GAD-7",
+     "score": 1
+    },
+    {
+     "link_id": "7",
+     "display": "More than half the days",
+     "code": "LA6570-1",
+     "score_group": "GAD-7",
+     "score": 2
+    },
+    {
+     "link_id": "7",
+     "display": "Nearly every day",
+     "code": "LA6571-9",
+     "score_group": "GAD-7",
+     "score": 3
+    }
+   ],
+   "applies_to": [
+    {
+     "document_type": "Patient Encounter"
+    }
+   ],
+   "scores": [
+    {
+     "score_group": "GAD-7",
+     "observation_template": "GAD-7 Total Score"
+    }
+   ],
+   "answer_code_system": "LOINC"
+  }
+ ]
+}
