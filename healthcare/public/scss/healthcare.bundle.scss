@@ -916,3 +916,171 @@ $nursing-pane-top: 0.85rem;
 		overflow: visible;
 	}
 }
+
+.clinical-questionnaire-form {
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+	color: var(--ink-gray-8);
+	font-size: var(--text-base);
+}
+
+.clinical-questionnaire-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1.125rem 2rem;
+}
+
+.clinical-questionnaire-columns .clinical-questionnaire-section {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+
+	@media (max-width: 767px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.clinical-questionnaire-section-title,
+.clinical-questionnaire-grid {
+	grid-column: 1 / -1;
+}
+
+.clinical-questionnaire-dialog .modal-body {
+	height: min(36rem, calc(100vh - 14rem));
+	overflow-y: auto;
+
+	// Always shown, so a long form reads as scrollable even where scrollbars auto-hide.
+	// Desk sets scrollbar-color, which makes Chrome ignore ::-webkit-scrollbar; reset it here.
+	scrollbar-color: auto;
+	scrollbar-width: auto;
+
+	&::-webkit-scrollbar {
+		width: 8px;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		border-radius: 4px;
+		background-color: var(--surface-gray-4);
+	}
+}
+
+.clinical-questionnaire-section + .clinical-questionnaire-section {
+	padding-top: 1.5rem;
+	border-top: 1px solid var(--border-color);
+}
+
+.clinical-questionnaire-section-title {
+	font-size: var(--text-lg);
+	font-weight: 600;
+	color: var(--ink-gray-9);
+}
+
+.clinical-questionnaire-question-text {
+	margin-bottom: 0.5rem;
+}
+
+.clinical-questionnaire-required {
+	margin-left: 0.25rem;
+	color: var(--red-500);
+}
+
+.clinical-questionnaire-options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.375rem 1.5rem;
+}
+
+.clinical-questionnaire-option,
+.clinical-questionnaire-radio {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ink-gray-8);
+	font-size: var(--text-base);
+
+	&::before {
+		content: "";
+		flex: none;
+		width: 1rem;
+		height: 1rem;
+		border: 1px solid var(--outline-gray-3);
+		border-radius: 50%;
+		background-color: var(--fg-color);
+		transition: border-color 0.1s;
+	}
+
+	&:hover::before {
+		border-color: var(--ink-gray-5);
+	}
+
+	&.selected::before {
+		border-color: var(--ink-gray-8);
+		background: radial-gradient(
+			circle,
+			var(--ink-gray-8) 0 3.5px,
+			var(--fg-color) 4px
+		);
+	}
+}
+
+.clinical-questionnaire-option {
+	padding: 0.125rem 0;
+}
+
+.clinical-questionnaire-radio {
+	justify-content: center;
+	width: 100%;
+	min-height: 2.5rem;
+}
+
+.clinical-questionnaire-grid {
+	width: 100%;
+	border-collapse: collapse;
+
+	th {
+		width: 6.5rem;
+		padding: 0 0.25rem 0.5rem;
+		font-size: var(--text-sm);
+		font-weight: 400;
+		line-height: 1.3;
+		color: var(--ink-gray-5);
+		text-align: center;
+		vertical-align: bottom;
+	}
+
+	th:first-child {
+		width: auto;
+	}
+
+	td {
+		padding: 0;
+		border-top: 1px solid var(--border-color);
+	}
+
+	tbody tr:hover td {
+		background-color: var(--subtle-accent);
+	}
+}
+
+.clinical-questionnaire-grid td.clinical-questionnaire-grid-question {
+	padding: 0.625rem 0.75rem 0.625rem 0;
+}
+
+.clinical-questionnaire-saved {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	gap: 1.5rem;
+}
+
+.clinical-questionnaire-saved-answer {
+	font-weight: 500;
+	color: var(--ink-gray-9);
+}
+
+.clinical-questionnaire-status {
+	margin-right: auto;
+	font-size: var(--text-sm);
+	color: var(--ink-gray-5);
+}
