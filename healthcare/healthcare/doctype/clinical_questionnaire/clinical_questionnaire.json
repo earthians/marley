@@ -1,0 +1,166 @@
+{
+ "actions": [],
+ "autoname": "field:title",
+ "creation": "2026-11-30 17:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "status",
+  "column_break_status",
+  "description",
+  "section_break_applies_to",
+  "applies_to",
+  "section_break_items",
+  "items",
+  "section_break_scores",
+  "scores",
+  "section_break_answer_options",
+  "answer_code_system",
+  "answer_options"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Draft\nActive\nRetired"
+  },
+  {
+   "fieldname": "column_break_status",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "section_break_applies_to",
+   "fieldtype": "Section Break",
+   "label": "Applies To"
+  },
+  {
+   "description": "Forms that show this clinical questionnaire under the Clinical Questionnaire button. Each must have a Patient. Set Filters to show it only on matching documents.",
+   "fieldname": "applies_to",
+   "fieldtype": "Table",
+   "label": "Applies To",
+   "options": "Clinical Questionnaire Applies To"
+  },
+  {
+   "description": "A clinical questionnaire is a scored instrument: every question is answered by picking one of its Answer Options. Use a custom form for history or intake questions.",
+   "fieldname": "section_break_items",
+   "fieldtype": "Section Break",
+   "label": "Questions"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Questions",
+   "options": "Clinical Questionnaire Question",
+   "reqd": 1
+  },
+  {
+   "description": "The totals this clinical questionnaire adds up. With an Observation Template, a fully answered group records its total as an Observation on submit; the template's reference ranges give the interpretation.",
+   "fieldname": "section_break_scores",
+   "fieldtype": "Section Break",
+   "label": "Score Groups"
+  },
+  {
+   "fieldname": "scores",
+   "fieldtype": "Table",
+   "label": "Score Groups",
+   "options": "Clinical Questionnaire Score Group"
+  },
+  {
+   "description": "The answers to each question. Score Group and Score add up into the response's scores; Alert flags the response for clinical review.",
+   "fieldname": "section_break_answer_options",
+   "fieldtype": "Section Break",
+   "label": "Answer Options"
+  },
+  {
+   "description": "The code system of the answers' codes, for example LOINC.",
+   "fieldname": "answer_code_system",
+   "fieldtype": "Link",
+   "label": "Answer Code System",
+   "options": "Code System"
+  },
+  {
+   "fieldname": "answer_options",
+   "fieldtype": "Table",
+   "label": "Answer Options",
+   "options": "Clinical Questionnaire Answer"
+  }
+ ],
+ "links": [
+  {
+   "group": "Answers",
+   "link_doctype": "Clinical Questionnaire Response",
+   "link_fieldname": "clinical_questionnaire"
+  }
+ ],
+ "modified": "2026-12-03 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Healthcare",
+ "name": "Clinical Questionnaire",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Healthcare Administrator",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Physician"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Nursing User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "status",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}
