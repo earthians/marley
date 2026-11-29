@@ -47,6 +47,7 @@ class BootStrapTestData:
 		self.make_custom_doctypes()
 		self.make_clinical_masters()
 		self.make_patient_allergies()
+		self.make_clinical_questionnaires()
 		self.make_abdm_settings()
 
 	def make_abdm_settings(self):
@@ -66,6 +67,127 @@ class BootStrapTestData:
 			}
 		]
 		self.make_records(["name"], records)
+
+	def make_answer_codes(self):
+		systems = [
+			{"doctype": "Code System", "code_system": system, "uri": f"urn:test:{index}"}
+			for index, system in enumerate(("_Test Answer Codes", "_Test Other Codes"))
+		]
+		self.make_records(["code_system"], systems)
+		codes = [
+			("_Test Answer Codes", "T", "Thin build"),
+			("_Test Answer Codes", "M", "Medium build"),
+			("_Test Other Codes", "X", "Other"),
+		]
+		records = [
+			{"doctype": "Code Value", "code_system": system, "code_value": code, "display": display}
+			for system, code, display in codes
+		]
+		self.make_records(["code_system", "code_value"], records)
+
+	def make_clinical_questionnaires(self):
+		self.make_answer_codes()
+		options = [
+			{
+				"link_id": "frame",
+				"display": "Thin",
+				"code": "T-_Test Answer Codes",
+				"score_group": "_Test Air",
+				"score": 2,
+			},
+			{
+				"link_id": "frame",
+				"display": "Medium",
+				"code": "M-_Test Answer Codes",
+				"score_group": "_Test Fire",
+				"score": 2,
+			},
+			{"link_id": "sleep", "display": "Light", "score_group": "_Test Air", "score": 1},
+			{"link_id": "sleep", "display": "Sound", "score_group": "_Test Earth", "score": 1},
+			{"link_id": "smoker", "display": "Yes"},
+			{"link_id": "smoker", "display": "No"},
+		]
+		items = [
+			{"link_id": "frame", "text": "Body frame", "group_label": "Body"},
+			{"link_id": "sleep", "text": "Sleep", "group_label": "Body"},
+			{"link_id": "smoker", "text": "Smokes", "required": 1},
+		]
+		groups = [{"score_group": group} for group in ("_Test Air", "_Test Fire", "_Test Earth")]
+		clinical_questionnaire = {
+			"doctype": "Clinical Questionnaire",
+			"answer_code_system": "_Test Answer Codes",
+			"items": items,
+			"answer_options": options,
+			"scores": groups,
+		}
+		records = [
+			{
+				**clinical_questionnaire,
+				"title": "_Test Clinical Questionnaire",
+				"status": "Active",
+				"applies_to": [{"document_type": "Patient"}],
+			},
+			{**clinical_questionnaire, "title": "_Test Draft Clinical Questionnaire", "status": "Draft"},
+		]
+		self.make_records(["title"], records)
+		self.make_scored_clinical_questionnaire(clinical_questionnaire)
+
+	def make_scored_clinical_questionnaire(self, clinical_questionnaire):
+		"""Score Observations need a company, read from the user's default."""
+		for user in ("gp@marleyhealth.io", "nurse@marleyhealth.io"):
+			frappe.defaults.set_user_default("company", "_Test Company", user)
+		band = {
+			"permitted_data_type": "Numeric",
+			"applies_to": "All",
+			"age": "All",
+			"show_indicator_on_report": 1,
+		}
+		template = {
+			"doctype": "Observation Template",
+			"observation": "_Test Air Score",
+			"abbr": "_TAS",
+			"observation_category": "Survey",
+			"permitted_data_type": "Numeric",
+			"observation_reference_range": [
+				{**band, "reference_from": "0", "reference_to": "1", "short_interpretation": "Low"},
+				{**band, "reference_from": "2", "reference_to": "3", "short_interpretation": "High"},
+			],
+		}
+		text_template = {
+			"doctype": "Observation Template",
+			"observation": "_Test Text Score",
+			"abbr": "_TTS",
+			"observation_category": "Survey",
+			"permitted_data_type": "Text",
+		}
+		self.make_records(["observation"], [template, text_template])
+		options = [
+			{**option, "alert": option["display"] == "Medium"}
+			for option in clinical_questionnaire["answer_options"]
+		]
+		scored = {
+			**clinical_questionnaire,
+			"title": "_Test Scored Clinical Questionnaire",
+			"status": "Active",
+			"answer_options": options,
+			"applies_to": [{"document_type": "Patient"}],
+			"scores": [
+				{"score_group": "_Test Air", "observation_template": "_Test Air Score"},
+				{"score_group": "_Test Fire"},
+				{"score_group": "_Test Earth"},
+			],
+		}
+		self.make_records(["title"], [scored])
+		practitioner = {
+			"doctype": "Healthcare Practitioner",
+			"name": "_Test Clinical Questionnaire Practitioner",
+			"first_name": "_Test",
+			"last_name": "Clinical Questionnaire Practitioner",
+			"gender": "Female",
+			"department": "_Test Medical Department",
+			"user_id": "scale.practitioner@marleyhealth.io",
+		}
+		self.make_records(["name"], [practitioner])
 
 	def make_clinical_masters(self):
 		from healthcare.setup import create_clinical_note_types, create_intake_output_types
@@ -882,6 +1004,19 @@ class BootStrapTestData:
 				"first_name": "Patient",
 				"password": "password",
 				"roles": [{"doctype": "Has Role", "role": "Patient"}],
+			},
+			{
+				"doctype": "User",
+				"email": "scale.practitioner@marleyhealth.io",
+				"first_name": "Clinical Questionnaire Practitioner",
+				"password": "password",
+			},
+			{
+				"doctype": "User",
+				"email": "healthcare.admin@marleyhealth.io",
+				"first_name": "Healthcare Administrator",
+				"password": "password",
+				"roles": [{"doctype": "Has Role", "role": "Healthcare Administrator"}],
 			},
 		]
 		self.make_records(["email"], records)

@@ -85,6 +85,8 @@
   "sms_printed",
   "column_break_28",
   "sms_emailed",
+  "clinical_questionnaire_alerts_section",
+  "clinical_questionnaire_alert_role",
   "patient_portal_tab",
   "default_appointment_type",
   "column_break_nxka",
@@ -255,6 +257,18 @@
    "fieldtype": "Small Text",
    "ignore_xss_filter": 1,
    "label": "Result Emailed Message"
+  },
+  {
+   "fieldname": "clinical_questionnaire_alerts_section",
+   "fieldtype": "Section Break",
+   "label": "Clinical Questionnaire Alerts"
+  },
+  {
+   "description": "Users of this role, and the practitioner of the answered document, are assigned every Clinical Questionnaire Response with an answer that needs clinical review.",
+   "fieldname": "clinical_questionnaire_alert_role",
+   "fieldtype": "Link",
+   "label": "Alert Role",
+   "options": "Role"
   },
   {
    "default": "0",
@@ -629,19 +643,19 @@
    "label": "Medication Administration"
   },
   {
+   "default": "0",
+   "description": "Create a Medication Administration record for each dose as it falls due",
    "fieldname": "auto_schedule_medication_doses",
    "fieldtype": "Check",
-   "label": "Automatically Schedule Medication Doses",
-   "description": "Create a Medication Administration record for each dose as it falls due",
-   "default": "0"
+   "label": "Automatically Schedule Medication Doses"
   },
   {
-   "fieldname": "medication_dose_lead_time",
-   "fieldtype": "Int",
-   "label": "Schedule Dose Before (Minutes)",
    "default": "30",
    "depends_on": "auto_schedule_medication_doses",
-   "description": "A dose due at 14:00 with 30 minutes here appears on the round at 13:30"
+   "description": "A dose due at 14:00 with 30 minutes here appears on the round at 13:30",
+   "fieldname": "medication_dose_lead_time",
+   "fieldtype": "Int",
+   "label": "Schedule Dose Before (Minutes)"
   },
   {
    "default": "0",
@@ -673,7 +687,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-03 18:00:00.000000",
+ "modified": "2026-12-06 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Healthcare Settings",
