@@ -55,7 +55,7 @@
   "result_flag",
   "result_flag_color",
   "options",
-  "column_break_zrac",
+  "section_break_zrac",
   "interpretation_template",
   "result_interpretation",
   "time_of_result",
@@ -378,7 +378,7 @@
    "read_only": 1
   },
   {
-   "fieldname": "column_break_zrac",
+   "fieldname": "section_break_zrac",
    "fieldtype": "Section Break"
   },
   {
@@ -624,7 +624,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-20 23:21:24.585279",
+ "modified": "2026-11-30 09:09:39.029794",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Observation",
