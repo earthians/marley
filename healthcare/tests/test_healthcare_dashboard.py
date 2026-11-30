@@ -127,10 +127,39 @@ class TestHealthcareDashboard(HealthcareTestSuite):
 		self.assertNotIn(ROSTERED, self.roster("get_available_today"))
 
 	@freeze_time(TEST_TIME)
+	def test_expired_absence_still_blocks_like_booking(self):
+		self.add_window("Available", "08:00:00", "12:00:00")
+		self.add_window("Unavailable", "09:00:00", "10:00:00", reason="Time Off", status="Expired")
+		self.assertIn(ROSTERED, self.roster("get_on_leave_today"))
+
+	@freeze_time(TEST_TIME)
 	def test_break_is_not_leave(self):
 		self.add_window("Available", "08:00:00", "12:00:00")
 		self.add_window("Unavailable", "09:00:00", "09:30:00", reason="Break")
 		self.assertNotIn(ROSTERED, self.roster("get_on_leave_today"))
+		self.assertIn(ROSTERED, self.roster("get_available_today"))
+
+	@freeze_time(TEST_TIME)
+	def test_weekly_absence_is_leave_only_on_its_weekdays(self):
+		self.add_window("Available", "08:00:00", "12:00:00")
+		self.add_window(
+			"Unavailable", "09:00:00", "10:00:00", reason="Time Off", **self.mondays_for_a_month()
+		)
+		self.assertNotIn(ROSTERED, self.roster("get_on_leave_today"))
+		self.assertIn(ROSTERED, self.roster("get_available_today"))
+
+	@freeze_time(TEST_TIME)
+	def test_weekly_department_closure_applies_only_on_its_weekdays(self):
+		self.add_window("Available", "08:00:00", "12:00:00")
+		department = frappe.db.get_value("Healthcare Practitioner", ROSTERED, "department")
+		self.add_window(
+			"Unavailable",
+			"08:00:00",
+			"18:00:00",
+			scope_type="Medical Department",
+			scope=department,
+			**self.mondays_for_a_month(),
+		)
 		self.assertIn(ROSTERED, self.roster("get_available_today"))
 
 	def test_employee_is_found_through_the_practitioner_user(self):
@@ -190,6 +219,9 @@ class TestHealthcareDashboard(HealthcareTestSuite):
 				**extra,
 			}
 		).insert(ignore_permissions=True).submit()
+
+	def mondays_for_a_month(self) -> dict:
+		return {"repeat": "Weekly", "monday": 1, "end_date": add_days(today(), 30)}
 
 	def link_rostered_user(self):
 		practitioner = frappe.get_doc("Healthcare Practitioner", ROSTERED)

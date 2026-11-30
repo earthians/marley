@@ -74,13 +74,8 @@ def available_windows(practitioners: list[str], day) -> set:
 	if not practitioners:
 		return set()
 	window = frappe.qb.DocType("Practitioner Availability")
-	weekday = calendar.day_name[day.weekday()].lower()
-	rows = (
-		windows_covering(window, PRACTITIONER, practitioners, day, "Available")
-		.select(window.scope, window.repeat, window.start_date, window[weekday].as_("on_weekday"))
-		.where(window.status == "Active")
-	).run(as_dict=True)
-	return {row.scope for row in rows if repeats_on(row, day)}
+	query = windows_covering(window, PRACTITIONER, practitioners, day, "Available")
+	return scopes_repeating_on(query.where(window.status == "Active"), window, day)
 
 
 def unavailable_windows(practitioners: list[str], day) -> set:
@@ -103,13 +98,19 @@ def blocked_scopes(scope_type: str, scopes: list[str], day) -> set:
 	if not scopes:
 		return set()
 	window = frappe.qb.DocType("Practitioner Availability")
-	query = (
-		windows_covering(window, scope_type, scopes, day, "Unavailable")
-		.select(window.scope)
-		.distinct()
-		.where(window.reason.isnull() | window.reason.notin(SHORT_ABSENCES))
+	# No status filter: booking still blocks slots for Expired absences, so the cards must too.
+	query = windows_covering(window, scope_type, scopes, day, "Unavailable")
+	return scopes_repeating_on(
+		query.where(window.reason.isnull() | window.reason.notin(SHORT_ABSENCES)), window, day
 	)
-	return set(query.run(pluck=True))
+
+
+def scopes_repeating_on(query, window, day) -> set:
+	weekday = calendar.day_name[day.weekday()].lower()
+	rows = query.select(
+		window.scope, window.repeat, window.start_date, window[weekday].as_("on_weekday")
+	).run(as_dict=True)
+	return {row.scope for row in rows if repeats_on(row, day)}
 
 
 def windows_covering(window, scope_type: str, scopes: list[str], day, availability_type: str):
