@@ -328,14 +328,7 @@ frappe.ui.form.on("Clinical Procedure Item", {
 		if (!d.item_code) return;
 		return frappe.call({
 			method: "healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedure_template.get_item_details",
-			args: {
-				args: {
-					doctype: "Clinical Procedure",
-					item_code: d.item_code,
-					company: frm.doc.company,
-					warehouse: frm.doc.warehouse,
-				},
-			},
+			args: { item_code: d.item_code },
 			callback: function (r) {
 				if (r.message) {
 					Object.assign(locals[cdt][cdn], r.message);
