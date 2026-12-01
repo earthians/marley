@@ -1,10 +1,11 @@
 import frappe
+from frappe.model.document import Document
 
 from healthcare.healthcare.doctype.insurance_claim.insurance_claim import update_claim_paid_amount
 
 
 @frappe.whitelist()
-def manage_payment_entry_submit_cancel(doc, method):
+def manage_payment_entry_submit_cancel(doc: Document, method: str):
 	if doc.treatment_counselling and doc.paid_amount:
 		on_cancel = True if method == "on_cancel" else False
 		validate_treatment_counselling(doc, on_cancel)
