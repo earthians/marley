@@ -134,7 +134,7 @@ def update_status(status: str, name: str) -> None:
 
 
 @frappe.whitelist()
-def create_multiple(doctype, docname):
+def create_multiple(doctype: str, docname: str):
 	if not doctype or not docname:
 		frappe.throw(
 			_("Sales Invoice or Patient Encounter is required to create Lab Tests"),
@@ -423,7 +423,7 @@ def load_result_format(lab_test, template, prescription, invoice):
 
 
 @frappe.whitelist()
-def get_employee_by_user_id(user_id):
+def get_employee_by_user_id(user_id: str):
 	emp_id = frappe.db.exists("Employee", {"user_id": user_id})
 	if emp_id:
 		return frappe.get_doc("Employee", emp_id)

@@ -51,7 +51,7 @@ class ClinicalProcedureTemplate(Document):
 
 
 @frappe.whitelist()
-def get_item_details(args=None):
+def get_item_details(args: str | dict | None = None):
 	if not isinstance(args, dict):
 		args = json.loads(args)
 
