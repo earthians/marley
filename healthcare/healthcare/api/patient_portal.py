@@ -73,7 +73,7 @@ def get_departments():
 
 
 @frappe.whitelist()
-def get_practitioners(department):
+def get_practitioners(department: str):
 	return frappe.db.get_all(
 		"Healthcare Practitioner",
 		filters={"department": department, "show_in_portal": 1},
@@ -96,7 +96,7 @@ def get_settings():
 
 
 @frappe.whitelist()
-def get_slots(practitioner, date):
+def get_slots(practitioner: str | None, date: str | None):
 	date = getdate() if date in ["undefined", "", "null"] else getdate(date)
 	practitioner = None if practitioner in ["undefined", "", "null"] else practitioner
 
@@ -193,7 +193,7 @@ def make_appointment(practitioner: str, patient: str, date: str, slot: str) -> D
 
 
 @frappe.whitelist()
-def get_fees(practitioner=None, date=None):
+def get_fees(practitioner: str | None = None, date: str | None = None):
 	if not (practitioner or date):
 		return
 
