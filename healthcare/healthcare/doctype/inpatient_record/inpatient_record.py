@@ -3,6 +3,7 @@
 
 
 import json
+from datetime import datetime
 from math import floor
 
 import frappe
@@ -113,7 +114,14 @@ class InpatientRecord(Document):
 			frappe.throw(msg)
 
 	@frappe.whitelist()
-	def admit(self, service_unit, check_in, expected_discharge=None, currency=None, price_list=None):
+	def admit(
+		self,
+		service_unit: str,
+		check_in: str | datetime,
+		expected_discharge: str | datetime | None = None,
+		currency: str | None = None,
+		price_list: str | None = None,
+	):
 		admit_patient(self, service_unit, check_in, expected_discharge, currency, price_list)
 		create_orders_from_treatment_counselling(self)
 
@@ -122,7 +130,13 @@ class InpatientRecord(Document):
 		discharge_patient(self)
 
 	@frappe.whitelist()
-	def transfer(self, service_unit, check_in, leave_from=None, txred=0):
+	def transfer(
+		self,
+		service_unit: str | None,
+		check_in: str | datetime,
+		leave_from: str | None = None,
+		txred: int = 0,
+	):
 		if leave_from:
 			patient_leave_service_unit(self, check_in, leave_from)
 		if service_unit:
@@ -715,7 +729,7 @@ def set_ip_order_cancelled(inpatient_record: str, reason: str, encounter: str | 
 
 
 @frappe.whitelist()
-def cancel_amend_treatment_counselling(args, treatment_counselling):
+def cancel_amend_treatment_counselling(args: str | dict, treatment_counselling: str):
 	if isinstance(args, str):
 		args = json.loads(args)
 	tpc_doc = frappe.get_doc("Treatment Counselling", treatment_counselling)
@@ -748,7 +762,7 @@ def make_discharge_summary(
 
 
 @frappe.whitelist()
-def create_treatment_counselling(ip_order):
+def create_treatment_counselling(ip_order: str | dict):
 	if isinstance(ip_order, str):
 		ip_order = json.loads(ip_order)
 	financial_counselling = frappe.new_doc("Treatment Counselling")
@@ -759,8 +773,8 @@ def create_treatment_counselling(ip_order):
 
 
 @frappe.whitelist()
-def create_stock_entry(items, inpatient_record):
-	items = json.loads(items)
+def create_stock_entry(items: str | list, inpatient_record: str):
+	items = frappe.parse_json(items)
 	ip_record_doc = frappe.get_doc("Inpatient Record", inpatient_record)
 	stock_entry = frappe.new_doc("Stock Entry")
 

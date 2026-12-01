@@ -152,7 +152,7 @@ def warehouse_name_for(warehouse_name, company):
 
 
 @frappe.whitelist()
-def add_multiple_service_units(parent, data):
+def add_multiple_service_units(parent: str, data: str):
 	"""
 	parent - parent service unit under which the service units are to be created
 	data (dict) - company, healthcare_service_unit_name, count, service_unit_type, warehouse, service_unit_capacity

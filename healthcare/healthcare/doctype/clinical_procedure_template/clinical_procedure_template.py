@@ -51,16 +51,13 @@ class ClinicalProcedureTemplate(Document):
 
 
 @frappe.whitelist()
-def get_item_details(args=None):
-	if not isinstance(args, dict):
-		args = json.loads(args)
-
+def get_item_details(item_code: str):
 	item = frappe.db.get_all(
-		"Item", filters={"disabled": 0, "name": args.get("item_code")}, fields=["stock_uom", "item_name"]
+		"Item", filters={"disabled": 0, "name": item_code}, fields=["stock_uom", "item_name"]
 	)
 
 	if not item:
-		frappe.throw(_("Item {0} is not active").format(args.get("item_code")))
+		frappe.throw(_("Item {0} is not active").format(item_code))
 
 	item = item[0]
 	ret = {
