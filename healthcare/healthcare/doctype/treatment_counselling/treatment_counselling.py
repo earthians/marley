@@ -170,7 +170,7 @@ def create_ip_from_treatment_counselling(admission_order: str | dict, treatment_
 
 
 @frappe.whitelist()
-def create_payment_entry(treatment_counselling):
+def create_payment_entry(treatment_counselling: str):
 	treatment_counselling_doc = frappe.get_doc("Treatment Counselling", treatment_counselling)
 	payment_entry_doc = frappe.new_doc("Payment Entry")
 	payment_entry_doc.update(

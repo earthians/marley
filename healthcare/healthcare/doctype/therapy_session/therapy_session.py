@@ -158,7 +158,7 @@ class TherapySession(Document):
 
 
 @frappe.whitelist()
-def create_therapy_session(source_name, target_doc=None):
+def create_therapy_session(source_name: str, target_doc: str | dict | Document | None = None):
 	def set_missing_values(source, target):
 		therapy_type = frappe.get_doc("Therapy Type", source.therapy_type)
 		target.exercises = therapy_type.exercises

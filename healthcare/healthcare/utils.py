@@ -7,6 +7,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.model.document import Document
 from frappe.query_builder import DocType, Field
 from frappe.query_builder.functions import IfNull
 from frappe.utils import cint, cstr, flt, get_link_to_form, getdate, time_diff_in_hours
@@ -911,10 +912,12 @@ def get_service_requests_to_invoice(patient, company):
 
 
 @frappe.whitelist()
-def get_appointment_billing_item_and_rate(doc):
+def get_appointment_billing_item_and_rate(doc: str | dict | Document):
 	if isinstance(doc, str):
 		doc = json.loads(doc)
 		doc = frappe.get_doc(doc)
+	elif isinstance(doc, dict):
+		doc = frappe._dict(doc)  # type validation turns a frappe._dict into a plain dict
 
 	service_item = None
 	practitioner_charge = None
@@ -1292,7 +1295,7 @@ def manage_doc_for_appointment(dt_from_appointment, appointment, invoiced):
 
 
 @frappe.whitelist()
-def get_drugs_to_invoice(encounter, customer, link_customer=False):
+def get_drugs_to_invoice(encounter: str, customer: str | None, link_customer: bool = False):
 	encounter = frappe.get_doc("Patient Encounter", encounter)
 	if link_customer:
 		frappe.db.set_value("Patient", encounter.patient, "customer", customer)
@@ -1355,7 +1358,13 @@ def get_drugs_to_invoice(encounter, customer, link_customer=False):
 
 
 @frappe.whitelist()
-def get_children(doctype, parent=None, company=None, is_root=False, include_disabled=False):
+def get_children(
+	doctype: str,
+	parent: str | None = None,
+	company: str | None = None,
+	is_root: bool = False,
+	include_disabled: bool | str = False,
+):
 	if isinstance(include_disabled, str):
 		include_disabled = json.loads(include_disabled)
 
@@ -1426,8 +1435,9 @@ def get_patient_vitals(
 
 
 @frappe.whitelist()
-def render_docs_as_html(docs):
+def render_docs_as_html(docs: str | list):
 	# docs key value pair {doctype: docname}
+	docs = frappe.parse_json(docs)
 	docs_html = "<div class='col-md-12 col-sm-12 text-muted'>"
 	for doc in docs:
 		docs_html += render_doc_as_html(doc["doctype"], doc["docname"])["html"] + "<br/>"
@@ -1629,7 +1639,7 @@ def validate_nursing_tasks(document):
 
 
 @frappe.whitelist()
-def get_medical_codes(template_dt, template_dn, code_standard=None):
+def get_medical_codes(template_dt: str, template_dn: str, code_standard: str | None = None):
 	"""returns codification table from templates"""
 	filters = {"parent": template_dn, "parenttype": template_dt}
 
@@ -1945,7 +1955,7 @@ def create_non_sample_observations(template, parent_observation, observation_kwa
 
 
 @frappe.whitelist()
-def generate_barcodes(in_val):
+def generate_barcodes(in_val: str | int):
 	from io import BytesIO
 
 	from barcode import Code128

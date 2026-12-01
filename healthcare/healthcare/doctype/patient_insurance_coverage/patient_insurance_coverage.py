@@ -354,12 +354,8 @@ def get_item_price_list_rate(item_code, price_list, qty, company):
 
 
 @frappe.whitelist()
-def create_insurance_eligibility(doc):
-	import json
-
-	if isinstance(doc, str):
-		doc = json.loads(doc)
-		doc = frappe._dict(doc)
+def create_insurance_eligibility(doc: str | dict):
+	doc = frappe.parse_json(doc)
 
 	item_eligibility = frappe.new_doc("Item Insurance Eligibility")
 	item_eligibility.eligibility_for = "Service" if doc.template_dt else "Item"
