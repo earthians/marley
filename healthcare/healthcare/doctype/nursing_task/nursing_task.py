@@ -1,9 +1,5 @@
 # Copyright (c) 2021, healthcare and contributors
 # For license information, please see license.txt
-import json
-
-from six import string_types
-
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -135,9 +131,11 @@ class NursingTask(Document):
 
 
 @frappe.whitelist()
-def create_nursing_tasks_from_template(template, doc, start_time, post_event=True):
-	if isinstance(doc, string_types):
-		doc = json.loads(doc)
+def create_nursing_tasks_from_template(
+	template: str, doc: str | dict | Document, start_time: str | None, post_event: bool = True
+):
+	if not isinstance(doc, Document):
+		doc = frappe.parse_json(doc)
 
 	start_time = start_time or now_datetime()
 	NursingTask.create_nursing_tasks_from_template(template, doc, start_time, post_event)
