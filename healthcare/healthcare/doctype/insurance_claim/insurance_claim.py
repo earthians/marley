@@ -374,12 +374,8 @@ def update_claim_paid_amount(pe, method):
 
 
 @frappe.whitelist()
-def create_payment_entry(doc):
-	import json
-
-	if isinstance(doc, str):
-		doc = json.loads(doc)
-		doc = frappe._dict(doc)
+def create_payment_entry(doc: str | dict | Document):
+	doc = frappe.parse_json(doc)
 
 	pe = frappe.new_doc("Payment Entry")
 	pe.voucher_type = "Payment Entry"
