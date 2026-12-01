@@ -150,14 +150,9 @@ frappe.ui.form.on("Clinical Procedure Item", {
 	item_code: function (frm, cdt, cdn) {
 		let d = locals[cdt][cdn];
 		if (d.item_code) {
-			let args = {
-				item_code: d.item_code,
-				transfer_qty: d.transfer_qty,
-				quantity: d.qty,
-			};
 			return frappe.call({
 				method: "healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedure_template.get_item_details",
-				args: { args: args },
+				args: { item_code: d.item_code },
 				callback: function (r) {
 					if (r.message) {
 						let d = locals[cdt][cdn];

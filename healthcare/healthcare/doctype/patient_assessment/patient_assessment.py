@@ -19,7 +19,7 @@ class PatientAssessment(Document):
 
 
 @frappe.whitelist()
-def create_patient_assessment(source_name, target_doc=None):
+def create_patient_assessment(source_name: str, target_doc: str | dict | Document | None = None):
 	doc = get_mapped_doc(
 		"Therapy Session",
 		source_name,
