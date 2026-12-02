@@ -28,6 +28,28 @@ class TestNursing(HealthcareTestSuite):
 		self.assertEqual(observation.patient, self.patient)
 		self.assertEqual(observation.result, "88")
 		self.assertEqual(observation.observation_category, VITAL_SIGNS_CATEGORY)
+		self.assertEqual(observation.docstatus, 1)
+		self.assertEqual(observation.status, "Approved")
+
+	def test_record_vitals_stays_in_draft_without_submit_permission(self):
+		lab_user = "test_lab_user_vitals@example.com"
+		if not frappe.db.exists("User", lab_user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": lab_user,
+					"first_name": "Lab",
+					"last_name": "User",
+					"roles": [{"role": "Laboratory User"}],
+				}
+			).insert(ignore_permissions=True)
+
+		self.addCleanup(frappe.set_user, frappe.session.user)
+		frappe.set_user(lab_user)
+		names = self.record(88)
+		observation = frappe.get_doc("Observation", names[0])
+		self.assertEqual(observation.docstatus, 0)
+		self.assertNotEqual(observation.status, "Approved")
 
 	def test_record_vitals_links_the_source_document(self):
 		names = self.record(92, reference_doctype="Patient", reference_name=self.patient)
