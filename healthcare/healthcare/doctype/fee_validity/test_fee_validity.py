@@ -9,6 +9,7 @@ from frappe.utils import add_days, date_diff, getdate, now_datetime, nowdate
 from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
 
 from healthcare.healthcare.doctype.fee_validity.fee_validity import (
+	calculate_valid_till,
 	check_fee_validity,
 	create_fee_validity,
 	get_fee_validity,
@@ -30,7 +31,7 @@ from healthcare.healthcare.doctype.patient_appointment.test_patient_appointment 
 )
 from healthcare.healthcare.utils import get_encounters_to_invoice
 from healthcare.tests.factories.encounters import create_encounter
-from healthcare.tests.utils import HealthcareTestSuite
+from healthcare.tests.utils import ROSTER_EMPLOYEE, ROSTER_HOLIDAYS, TEST_TIME, HealthcareTestSuite
 
 
 class TestFeeValidity(HealthcareTestSuite):
@@ -339,6 +340,44 @@ class TestFeeValidity(HealthcareTestSuite):
 		)
 		self.assertEqual(start_date, getdate(new_date))
 		self.assertEqual(date_diff(valid_till, start_date), 7)
+
+	def test_holidays_do_not_use_up_the_valid_days(self):
+		if "hrms" not in frappe.get_installed_apps():
+			self.skipTest("HRMS is not installed")
+
+		_patient, practitioner = self.enable_free_follow_ups()
+		frappe.db.set_value("Healthcare Practitioner", practitioner, "employee", ROSTER_EMPLOYEE)
+		valid_days = frappe.db.get_single_value("Healthcare Settings", "valid_days")
+		frappe.db.set_single_value("Healthcare Settings", "exclude_holidays_from_validity", 1)
+
+		start_date = add_days(TEST_TIME, -1)  # the day before the roster test holiday
+		self.assertEqual(
+			calculate_valid_till(getdate(start_date), valid_days, practitioner),
+			getdate(add_days(start_date, valid_days + 1)),
+		)
+
+		frappe.db.set_single_value("Healthcare Settings", "exclude_holidays_from_validity", 0)
+		self.assertEqual(
+			calculate_valid_till(getdate(start_date), valid_days, practitioner),
+			getdate(add_days(start_date, valid_days)),
+		)
+
+	def test_company_holiday_list_replaces_the_employee_list(self):
+		if "hrms" not in frappe.get_installed_apps():
+			self.skipTest("HRMS is not installed")
+
+		_patient, practitioner = self.enable_free_follow_ups()
+		frappe.db.set_value("Healthcare Practitioner", practitioner, "employee", ROSTER_EMPLOYEE)
+		frappe.db.set_single_value(
+			"Healthcare Settings", {"exclude_holidays_from_validity": 1, "use_company_holiday_list": 1}
+		)
+		start_date = getdate(add_days(TEST_TIME, -1))
+
+		frappe.db.set_value("Company", "_Test Company", "default_holiday_list", None)
+		self.assertEqual(calculate_valid_till(start_date, 7, practitioner), add_days(start_date, 7))
+
+		frappe.db.set_value("Company", "_Test Company", "default_holiday_list", ROSTER_HOLIDAYS)
+		self.assertEqual(calculate_valid_till(start_date, 7, practitioner), add_days(start_date, 8))
 
 	def test_reschedule_uses_practitioner_valid_days(self):
 		patient, practitioner = self.enable_free_follow_ups()
