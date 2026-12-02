@@ -60,6 +60,7 @@ class VitalsRecorder:
 			not observation.get("consumables")
 			and not observation.has_component
 			and not observation.sample_collection_required
+			and observation.permitted_data_type != "Period"
 			and observation.is_ready_for_approval()
 			and self._has_valid_select_choice(observation)
 			and observation.has_permission("submit")
