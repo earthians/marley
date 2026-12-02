@@ -134,7 +134,7 @@ def get_practitioner_holiday_list(practitioner, date):
 	if "hrms" not in frappe.get_installed_apps():
 		return None
 
-	employee = frappe.get_cached_value("Healthcare Practitioner", practitioner, "employee")
+	employee = frappe.get_cached_doc("Healthcare Practitioner", practitioner).get_employee()
 	if not employee:
 		return None
 
