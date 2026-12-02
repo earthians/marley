@@ -196,7 +196,7 @@ class TestHealthcareDashboard(HealthcareTestSuite):
 				to_date="2027-01-31",
 				timespan="Select Date Range",
 				time_interval="Monthly",
-				no_cache=1,
+				refresh=1,
 			)
 		self.assertEqual(len(data["labels"]), 1)
 		self.assertGreaterEqual(data["datasets"][0]["values"][0], 1)
@@ -249,6 +249,6 @@ class TestHealthcareDashboard(HealthcareTestSuite):
 	def admissions_and_discharges(self) -> list[int]:
 		with self.set_user("Administrator"):
 			data = admissions_source.get(
-				chart_name="Admissions vs Discharges", filters={"company": COMPANY}, no_cache=1
+				chart_name="Admissions vs Discharges", filters={"company": COMPANY}, refresh=1
 			)
 		return [sum(dataset["values"]) for dataset in data["datasets"]]
