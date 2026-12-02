@@ -59,6 +59,7 @@ class VitalsRecorder:
 		if (
 			not observation.get("consumables")
 			and not observation.has_component
+			and not observation.sample_collection_required
 			and observation.is_ready_for_approval()
 			and self._has_valid_select_choice(observation)
 			and observation.has_permission("submit")
@@ -67,7 +68,7 @@ class VitalsRecorder:
 		return observation.name
 
 	def _has_valid_select_choice(self, observation):
-		if observation.get("permitted_data_type") != "Select":
+		if observation.get("permitted_data_type") not in ("Select", "Boolean"):
 			return True
 
 		raw_options = observation.get("options")
@@ -79,8 +80,7 @@ class VitalsRecorder:
 		if not raw_options:
 			return True
 
-		allowed = {opt.strip() for opt in str(raw_options).splitlines() if opt.strip()}
-		return not allowed or str(observation.result).strip() in allowed
+		return str(observation.result or "") in str(raw_options).splitlines()
 
 	def observation_defaults(self, template):
 		return {
