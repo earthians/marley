@@ -7,7 +7,9 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_link_to_form, getdate
+from frappe.utils import add_days, get_link_to_form, getdate
+
+from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 
 
 class FeeValidity(Document):
@@ -110,6 +112,46 @@ def lock_patient(patient):
 	frappe.db.get_value("Patient", patient, "name", for_update=True)
 
 
+def calculate_valid_till(start_date, valid_days, practitioner):
+	"""Last valid day; with the setting on, practitioner holidays do not use up the valid days."""
+	valid_days = int(valid_days or 1)
+	valid_till = add_days(start_date, valid_days)
+	if not frappe.db.get_single_value("Healthcare Settings", "exclude_holidays_from_validity"):
+		return valid_till
+
+	holiday_list = get_practitioner_holiday_list(practitioner, start_date)
+	while holiday_list:
+		holidays = count_holidays(holiday_list, start_date, valid_till)
+		extended = add_days(start_date, valid_days + holidays)
+		if extended == valid_till:
+			break
+		valid_till = extended
+
+	return valid_till
+
+
+def get_practitioner_holiday_list(practitioner, date):
+	if "hrms" not in frappe.get_installed_apps():
+		return None
+
+	employee = frappe.get_cached_doc("Healthcare Practitioner", practitioner).get_employee()
+	if not employee:
+		return None
+
+	if frappe.db.get_single_value("Healthcare Settings", "use_company_holiday_list"):
+		company = frappe.get_cached_value("Employee", employee, "company")
+		return frappe.get_cached_value("Company", company, "default_holiday_list")
+
+	return get_holiday_list_for_employee(employee, raise_exception=False, as_on=date)
+
+
+def count_holidays(holiday_list, after_date, till_date):
+	return frappe.db.count(
+		"Holiday",
+		{"parent": holiday_list, "holiday_date": ["between", [add_days(after_date, 1), till_date]]},
+	)
+
+
 def create_fee_validity(visit):
 	if patient_has_validity(visit):
 		return
@@ -136,7 +178,7 @@ def create_fee_validity(visit):
 	fee_validity.max_visits = max_visits or 1
 	fee_validity.visited = 0
 	fee_validity.start_date = visit_date
-	fee_validity.valid_till = visit_date + datetime.timedelta(days=int(valid_days or 1))
+	fee_validity.valid_till = calculate_valid_till(visit_date, valid_days, visit.practitioner)
 	fee_validity.save(ignore_permissions=True)
 
 	return fee_validity
@@ -248,7 +290,7 @@ def manage_fee_validity(visit):
 				invoiced_fee_validity,
 				{
 					"start_date": visit_date,
-					"valid_till": visit_date + datetime.timedelta(days=int(valid_days or 1)),
+					"valid_till": calculate_valid_till(visit_date, valid_days, visit.practitioner),
 				},
 			)
 
