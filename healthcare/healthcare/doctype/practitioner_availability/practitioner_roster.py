@@ -13,7 +13,7 @@ DEPARTMENT = "Medical Department"
 SHORT_ABSENCES = ("Break",)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET", "POST"])
 def get_available_today(filters: str | list | dict | None = None) -> dict:
 	frappe.has_permission(PRACTITIONER, "read", throw=True)
 	practitioners = active_practitioners()
@@ -22,7 +22,7 @@ def get_available_today(filters: str | list | dict | None = None) -> dict:
 	return card(set(working) - on_holiday(working, day) - in_closed_department(working, day))
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET", "POST"])
 def get_on_leave_today(filters: str | list | dict | None = None) -> dict:
 	frappe.has_permission(PRACTITIONER, "read", throw=True)
 	return card(away(active_practitioners(), getdate()))
