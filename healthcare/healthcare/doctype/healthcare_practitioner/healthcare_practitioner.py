@@ -26,6 +26,12 @@ class HealthcarePractitioner(Document):
 		if frappe.db.exists("Healthcare Practitioner", self.name):
 			self.name = append_number_if_name_exists("Contact", self.name)
 
+	def get_employee(self) -> str | None:
+		if self.employee:
+			return self.employee
+		if self.user_id:
+			return frappe.db.get_value("Employee", {"user_id": self.user_id}, "name")
+
 	def validate(self):
 		self.set_full_name()
 		validate_party_accounts(self)
