@@ -805,11 +805,7 @@ def get_availability_data(date: str, practitioner: str, appointment: str | dict 
 
 
 def check_employee_wise_availability(date, practitioner_doc):
-	employee = None
-	if practitioner_doc.employee:
-		employee = practitioner_doc.employee
-	elif practitioner_doc.user_id:
-		employee = frappe.db.get_value("Employee", {"user_id": practitioner_doc.user_id}, "name")
+	employee = practitioner_doc.get_employee()
 
 	if employee:
 		# check holiday
