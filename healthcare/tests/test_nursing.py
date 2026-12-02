@@ -44,6 +44,7 @@ class TestNursing(HealthcareTestSuite):
 				}
 			).insert(ignore_permissions=True)
 
+		self.addCleanup(frappe.set_user, frappe.session.user)
 		frappe.set_user(lab_user)
 		names = self.record(88)
 		observation = frappe.get_doc("Observation", names[0])
