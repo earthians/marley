@@ -1,5 +1,6 @@
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
+from frappe.utils import getdate
 
 from erpnext.tests.utils import ERPNextTestSuite
 
@@ -25,6 +26,7 @@ class BootStrapTestData:
 		self.make_triage_levels()
 		self.make_patients()
 		self.make_practitioners()
+		self.make_rostered_employee()
 		self.make_service_unit_types()
 		self.make_service_units()
 		self.make_appointment_types()
@@ -43,6 +45,7 @@ class BootStrapTestData:
 		self.make_insurance_payors()
 		self.make_custom_doctypes()
 		self.make_clinical_masters()
+		self.make_patient_allergies()
 		self.make_abdm_settings()
 
 	def make_abdm_settings(self):
@@ -528,6 +531,18 @@ class BootStrapTestData:
 				"is_billable": 1,
 				"rate": 1000,
 			},
+			{
+				"doctype": "Clinical Procedure Template",
+				"template": "_Test Procedure - Safety Check",
+				"item_code": "_Test Procedure - Safety Check",
+				"item_group": "Services",
+				"description": "Safety Check",
+				"is_billable": 1,
+				"rate": 1000,
+				"safety_questions": [
+					{"section": "Procedure", "question": "Fasting since", "answer_type": "Text"},
+				],
+			},
 		]
 		self.make_records(["template", "item_code"], records)
 
@@ -785,6 +800,25 @@ class BootStrapTestData:
 		]
 		self.make_records(["triage_level"], records)
 
+	def make_patient_allergies(self):
+		records = [
+			{
+				"doctype": "Patient Allergy",
+				"patient": "_Test Allergic Patient",
+				"allergy": "_Test Peanut Allergy",
+				"severity": "Severe",
+				"status": "Active",
+			},
+			{
+				"doctype": "Patient Allergy",
+				"patient": "_Test Allergic Patient",
+				"allergy": "_Test Analgesic Allergy",
+				"severity": "Minor",
+				"status": "Inactive",
+			},
+		]
+		self.make_records(["patient", "allergy"], records)
+
 	def make_patients(self):
 		records = [
 			{
@@ -829,6 +863,14 @@ class BootStrapTestData:
 				"sex": "Female",
 				"customer_group": "Individual",
 			},
+			{
+				"doctype": "Patient",
+				"name": "_Test Allergic Patient",
+				"first_name": "_Test Allergic Patient",
+				"sex": "Female",
+				"customer_group": "Individual",
+				"allergies": "Latex",
+			},
 		]
 		self.make_records(["name"], records)
 
@@ -872,6 +914,47 @@ class BootStrapTestData:
 			},
 		]
 		self.make_records(["name"], records)
+
+	def make_rostered_employee(self):
+		holidays = {
+			"doctype": "Holiday List",
+			"holiday_list_name": ROSTER_HOLIDAYS,
+			"from_date": "2027-01-01",
+			"to_date": "2027-12-31",
+			"holidays": [{"holiday_date": getdate(TEST_TIME), "description": "Test holiday"}],
+		}
+		self.make_records(["holiday_list_name"], [holidays])
+		employee = {
+			"doctype": "Employee",
+			"name": ROSTER_EMPLOYEE,
+			"first_name": "_Test Rostered",
+			"gender": "Female",
+			"date_of_birth": "1990-01-01",
+			"date_of_joining": "2020-01-01",
+			"status": "Active",
+			"company": "_Test Company",
+			"user_id": "test_user_0@marleyhealth.io",
+			"holiday_list": ROSTER_HOLIDAYS,
+		}
+		self.make_records(["name"], [employee])
+		self.assign_roster_holidays()
+
+	def assign_roster_holidays(self):
+		if "hrms" not in frappe.get_installed_apps():
+			return
+		assignment = {"assigned_to": ROSTER_EMPLOYEE, "holiday_list": ROSTER_HOLIDAYS, "docstatus": 1}
+		if frappe.db.exists("Holiday List Assignment", assignment):
+			return
+		frappe.get_doc(
+			{
+				"doctype": "Holiday List Assignment",
+				"applicable_for": "Employee",
+				"assigned_to": ROSTER_EMPLOYEE,
+				"holiday_list": ROSTER_HOLIDAYS,
+				"from_date": "2027-01-01",
+			}
+		).insert().submit()
+		frappe.db.commit()
 
 	def make_medical_departments(self):
 		records = [
@@ -1080,6 +1163,8 @@ class BootStrapTestData:
 # so compute dates in Python, never in SQL.
 BOOTSTRAP_TIME = "2026-01-01 09:00:00"
 TEST_TIME = "2027-06-16 10:00:00"
+ROSTER_EMPLOYEE = "_Test Rostered Employee"
+ROSTER_HOLIDAYS = "_Test Roster Holidays"
 
 with freeze_time(BOOTSTRAP_TIME):
 	BootStrapTestData()

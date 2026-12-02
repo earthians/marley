@@ -127,7 +127,9 @@ def validate_service_item(item, msg):
 
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
-def get_practitioner_list(doctype, txt, searchfield, start, page_len, filters=None):
+def get_practitioner_list(
+	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict | None = None
+):
 	active_filter = {"status": "Active"}
 
 	filters = {**active_filter, **filters} if filters else active_filter
@@ -149,7 +151,7 @@ def get_practitioner_list(doctype, txt, searchfield, start, page_len, filters=No
 
 
 @frappe.whitelist()
-def get_supplier_and_user(user_id=None, supplier=None):
+def get_supplier_and_user(user_id: str | None = None, supplier: str | None = None):
 	"""
 	if user_id or supplier is passed, return both supplier and user_id
 	"""
