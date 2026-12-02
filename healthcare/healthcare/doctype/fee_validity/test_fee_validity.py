@@ -362,6 +362,18 @@ class TestFeeValidity(HealthcareTestSuite):
 			getdate(add_days(start_date, valid_days)),
 		)
 
+	def test_holidays_found_through_the_practitioner_user(self):
+		if "hrms" not in frappe.get_installed_apps():
+			self.skipTest("HRMS is not installed")
+
+		_patient, practitioner = self.enable_free_follow_ups()
+		user_id = frappe.db.get_value("Employee", ROSTER_EMPLOYEE, "user_id")
+		frappe.db.set_value("Healthcare Practitioner", practitioner, {"employee": None, "user_id": user_id})
+		frappe.db.set_single_value("Healthcare Settings", "exclude_holidays_from_validity", 1)
+
+		start_date = getdate(add_days(TEST_TIME, -1))
+		self.assertEqual(calculate_valid_till(start_date, 7, practitioner), add_days(start_date, 8))
+
 	def test_company_holiday_list_replaces_the_employee_list(self):
 		if "hrms" not in frappe.get_installed_apps():
 			self.skipTest("HRMS is not installed")
