@@ -21,6 +21,8 @@
   "max_visits",
   "valid_days",
   "apply_free_follow_ups_on_encounters",
+  "exclude_holidays_from_validity",
+  "use_company_holiday_list",
   "medication_alerts_section",
   "enable_medication_alerts",
   "contraindicated_alert_action",
@@ -135,6 +137,22 @@
    "fieldname": "apply_free_follow_ups_on_encounters",
    "fieldtype": "Check",
    "label": "Apply Free Follow-ups on Encounters"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.enable_free_follow_ups == 1",
+   "description": "Holidays of the practitioner's Holiday List (HRMS) do not count towards the valid days",
+   "fieldname": "exclude_holidays_from_validity",
+   "fieldtype": "Check",
+   "label": "Exclude Holidays from Validity"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.enable_free_follow_ups == 1 && doc.exclude_holidays_from_validity == 1",
+   "description": "Use the Default Holiday List of the practitioner's Employee company instead of the Employee's own list",
+   "fieldname": "use_company_holiday_list",
+   "fieldtype": "Check",
+   "label": "Use Company Holiday List"
   },
   {
    "description": "You can configure default Items for billing consultation charges, procedure consumption items and inpatient visits",
@@ -647,7 +665,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-26 23:46:54.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Healthcare Settings",
