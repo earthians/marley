@@ -145,149 +145,142 @@ class InpatientRecord(Document):
 
 	@frappe.whitelist()
 	def add_service_unit_rent_to_billable_items(self):
-		try:
-			io = frappe.qb.DocType("Inpatient Occupancy")
-			su = frappe.qb.DocType("Healthcare Service Unit")
-			sut = frappe.qb.DocType("Healthcare Service Unit Type")
+		io = frappe.qb.DocType("Inpatient Occupancy")
+		su = frappe.qb.DocType("Healthcare Service Unit")
+		sut = frappe.qb.DocType("Healthcare Service Unit Type")
 
-			query = (
-				frappe.qb.from_(io)
-				.left_join(su)
-				.on(io.service_unit == su.name)
-				.left_join(sut)
-				.on(su.service_unit_type == sut.name)
-				.select(
-					io.check_in,
-					io.check_out,
-					io.left,
-					io.parent,
-					io.name,
-					sut.item,
-					sut.uom,
-					sut.rate,
-					sut.no_of_hours,
-					sut.minimum_billable_qty,
-				)
-				.where(io.parent == self.name)
+		query = (
+			frappe.qb.from_(io)
+			.left_join(su)
+			.on(io.service_unit == su.name)
+			.left_join(sut)
+			.on(su.service_unit_type == sut.name)
+			.select(
+				io.check_in,
+				io.check_out,
+				io.left,
+				io.parent,
+				io.name,
+				sut.item,
+				sut.uom,
+				sut.rate,
+				sut.no_of_hours,
+				sut.minimum_billable_qty,
+			)
+			.where(io.parent == self.name)
+		)
+
+		inpatient_details = query.run(as_dict=True)
+		item_hours = {}
+
+		# Calculate total hours for each item
+		for record in inpatient_details:
+			check_in = get_datetime(record["check_in"])
+			check_out = get_datetime(record["check_out"]) if record["check_out"] else get_datetime()
+
+			hours_diff = time_diff_in_hours(check_out, check_in)
+			item = record.get("item")
+
+			if item not in item_hours:
+				record["total_hours"] = 0
+				item_hours[item] = record
+
+			item_hours[item]["total_hours"] += hours_diff
+
+		ip_records = list(item_hours.values())
+
+		price_list, price_list_currency = frappe.db.get_values(
+			"Price List", {"selling": 1}, ["name", "currency"]
+		)[0]
+
+		for inpatient in ip_records:
+			if not inpatient.get("item"):
+				continue
+			item_name, stock_uom = frappe.db.get_value(
+				"Item", inpatient.get("item"), ["item_name", "stock_uom"]
+			)
+			item_row = frappe.db.get_value(
+				"Inpatient Record Item",
+				{"item_code": inpatient.get("item"), "parent": self.name},
+				["name", "quantity", "invoiced"],
+				order_by="idx DESC",
+				as_dict=True,
 			)
 
-			inpatient_details = query.run(as_dict=True)
-			item_hours = {}
-
-			# Calculate total hours for each item
-			for record in inpatient_details:
-				check_in = get_datetime(record["check_in"])
-				check_out = get_datetime(record["check_out"]) if record["check_out"] else get_datetime()
-
-				hours_diff = time_diff_in_hours(check_out, check_in)
-				item = record.get("item")
-
-				if item not in item_hours:
-					record["total_hours"] = 0
-					item_hours[item] = record
-
-				item_hours[item]["total_hours"] += hours_diff
-
-			ip_records = list(item_hours.values())
-
-			price_list, price_list_currency = frappe.db.get_values(
-				"Price List", {"selling": 1}, ["name", "currency"]
-			)[0]
-
-			for inpatient in ip_records:
-				if not inpatient.get("item"):
-					continue
-				item_name, stock_uom = frappe.db.get_value(
-					"Item", inpatient.get("item"), ["item_name", "stock_uom"]
+			if not self.price_list and not price_list:
+				frappe.throw(
+					_("Selling Price List not found. Please configure a valid Price List in the document.")
 				)
-				item_row = frappe.db.get_value(
-					"Inpatient Record Item",
-					{"item_code": inpatient.get("item"), "parent": self.name},
-					["name", "quantity", "invoiced"],
-					order_by="idx DESC",
-					as_dict=True,
+			ctx: ItemDetailsCtx = ItemDetailsCtx(
+				{
+					"doctype": "Sales Invoice",
+					"item_code": inpatient.get("item"),
+					"company": self.company,
+					"customer": frappe.db.get_value("Patient", self.patient, "customer"),
+					"selling_price_list": self.price_list or price_list,
+					"price_list_currency": self.currency or price_list_currency,
+					"currency": self.currency or price_list_currency,
+					"plc_conversion_rate": 1.0,
+					"conversion_rate": 1.0,
+					"qty": 1,
+				}
+			)
+			item_details = get_item_details(ctx)
+			price_list_rate = item_details.get("price_list_rate")
+			if price_list_rate is None or flt(price_list_rate) == 0:
+				frappe.msgprint(
+					_(
+						f"Item Price for '{get_link_to_form('Item', inpatient.get('item'))}' is set to zero. Please verify."
+					),
+					alert=1,
+					indicator="warning",
+					title=_("Warning!"),
 				)
 
-				if not self.price_list and not price_list:
-					frappe.throw(
-						_(
-							"Selling Price List not found. Please configure a valid Price List in the document."
-						)
-					)
-				ctx: ItemDetailsCtx = ItemDetailsCtx(
-					{
-						"doctype": "Sales Invoice",
-						"item_code": inpatient.get("item"),
-						"company": self.company,
-						"customer": frappe.db.get_value("Patient", self.patient, "customer"),
-						"selling_price_list": self.price_list or price_list,
-						"price_list_currency": self.currency or price_list_currency,
-						"currency": self.currency or price_list_currency,
-						"plc_conversion_rate": 1.0,
-						"conversion_rate": 1.0,
-						"qty": 1,
-					}
-				)
-				item_details = get_item_details(ctx)
-				price_list_rate = item_details.get("price_list_rate")
-				if price_list_rate is None or flt(price_list_rate) == 0:
-					frappe.msgprint(
-						_(
-							f"Item Price for '{get_link_to_form('Item', inpatient.get('item'))}' is set to zero. Please verify."
-						),
-						alert=1,
-						indicator="warning",
-						title=_("Warning!"),
-					)
+			minimum_billable_qty = inpatient.get("minimum_billable_qty")
+			total_qty = (
+				(inpatient.get("total_hours") / (inpatient.get("no_of_hours") or 1))
+				if inpatient.get("total_hours")
+				else 0
+			)
+			quantity = max(total_qty, minimum_billable_qty)
 
-				minimum_billable_qty = inpatient.get("minimum_billable_qty")
-				total_qty = (
-					(inpatient.get("total_hours") / (inpatient.get("no_of_hours") or 1))
-					if inpatient.get("total_hours")
-					else 0
-				)
-				quantity = max(total_qty, minimum_billable_qty)
-
-				# Add or update item row based on existing data
-				if not item_row:
-					# Add new item row if none exists
-					se_child = self.append("items")
-					se_child.item_code = inpatient.get("item")
-					se_child.item_name = item_name
-					se_child.stock_uom = stock_uom
-					se_child.uom = inpatient.get("uom")
-					se_child.quantity = quantity
-					se_child.rate = price_list_rate
+			# Add or update item row based on existing data
+			if not item_row:
+				# Add new item row if none exists
+				se_child = self.append("items")
+				se_child.item_code = inpatient.get("item")
+				se_child.item_name = item_name
+				se_child.stock_uom = stock_uom
+				se_child.uom = inpatient.get("uom")
+				se_child.quantity = quantity
+				se_child.rate = price_list_rate
+			else:
+				if item_row.get("invoiced"):
+					# Add new row if invoiced and additional quantity exists
+					if item_row.get("quantity") and quantity and quantity > item_row.get("quantity"):
+						se_child = self.append("items")
+						se_child.item_code = inpatient.get("item")
+						se_child.item_name = item_name
+						se_child.stock_uom = stock_uom
+						se_child.uom = inpatient.get("uom")
+						se_child.quantity = quantity - item_row.get("quantity")
+						se_child.rate = price_list_rate
 				else:
-					if item_row.get("invoiced"):
-						# Add new row if invoiced and additional quantity exists
-						if item_row.get("quantity") and quantity and quantity > item_row.get("quantity"):
-							se_child = self.append("items")
-							se_child.item_code = inpatient.get("item")
-							se_child.item_name = item_name
-							se_child.stock_uom = stock_uom
-							se_child.uom = inpatient.get("uom")
-							se_child.quantity = quantity - item_row.get("quantity")
-							se_child.rate = price_list_rate
-					else:
-						# Update existing non-invoiced item row
-						if quantity != item_row.get("quantity"):
-							for item in self.items:
-								if item.name == item_row.get("name"):
-									item.uom = inpatient.get("uom")
-									item.quantity = quantity
-									item.rate = price_list_rate
+					# Update existing non-invoiced item row
+					if quantity != item_row.get("quantity"):
+						for item in self.items:
+							if item.name == item_row.get("name"):
+								item.uom = inpatient.get("uom")
+								item.quantity = quantity
+								item.rate = price_list_rate
 
-			# Update inpatient occupancy billing time
-			for test in self.inpatient_occupancies:
-				if test.name == inpatient.get("name"):
-					test.scheduled_billing_time = now()
+		# Update inpatient occupancy billing time
+		for test in self.inpatient_occupancies:
+			if test.name == inpatient.get("name"):
+				test.scheduled_billing_time = now()
 
-			self.save()
-
-		except Exception as e:
-			frappe.log_error(message=e, title="Can't bill Service Unit occupancy")
-			raise
+		self.save()
 
 	@frappe.whitelist()
 	def create_insurance_coverage(self):
@@ -820,11 +813,24 @@ def add_occupied_service_unit_in_ip_to_billables():
 		return
 
 	inpatient_records = frappe.get_all(
-		"Inpatient Record", {"status": ("in", ["Admitted", "Discharge Scheduled"])}
+		"Inpatient Record", {"status": ("in", ["Admitted", "Discharge Scheduled"])}, pluck="name"
 	)
-
 	for inpatient_record in inpatient_records:
-		frappe.get_doc("Inpatient Record", inpatient_record.name).add_service_unit_rent_to_billable_items()
+		add_billables_for_inpatient_record(inpatient_record)
+
+
+def add_billables_for_inpatient_record(inpatient_record: str):
+	# Scheduler entry point: undo and log one failing record, then let the others carry on.
+	frappe.db.savepoint("inpatient_billables")
+	try:
+		frappe.get_doc("Inpatient Record", inpatient_record).add_service_unit_rent_to_billable_items()
+	except Exception:
+		frappe.db.rollback(save_point="inpatient_billables")
+		frappe.log_error(
+			title=_("Inpatient billables not generated"),
+			reference_doctype="Inpatient Record",
+			reference_name=inpatient_record,
+		)
 
 
 def set_total(self):
