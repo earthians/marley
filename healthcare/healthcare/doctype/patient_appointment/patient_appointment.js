@@ -1254,10 +1254,10 @@ let make_payment = function (frm, automate_invoicing) {
 	}
 
 	function make_registration(frm, automate_invoicing) {
-		if (automate_invoicing == true && !frm.doc.paid_amount) {
+		if (automate_invoicing == true && !frm.doc.billing_item) {
 			frappe.throw({
 				title: __("Not Allowed"),
-				message: __("Please set the Paid Amount first"),
+				message: __("Please set the Billing Item first"),
 			});
 		}
 
@@ -1273,7 +1273,7 @@ let make_payment = function (frm, automate_invoicing) {
 				fieldname: "mode_of_payment",
 				fieldtype: "Link",
 				options: "Mode of Payment",
-				reqd: 1,
+				reqd: frm.doc.paid_amount > 0 ? 1 : 0,
 			},
 			{
 				fieldtype: "Column Break",
