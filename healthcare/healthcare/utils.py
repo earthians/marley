@@ -1032,6 +1032,12 @@ def get_healthcare_service_item(is_inpatient):
 	return service_item
 
 
+def get_default_selling_price_list() -> str | None:
+	return frappe.db.get_single_value("Selling Settings", "selling_price_list") or frappe.db.get_value(
+		"Price List", {"selling": 1}
+	)
+
+
 def manage_invoice_validate(doc, method):
 	if doc.service_unit and len(doc.items):
 		for item in doc.items:
