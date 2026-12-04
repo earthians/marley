@@ -581,6 +581,21 @@ class BootStrapTestData:
 			},
 			{
 				"doctype": "Appointment Type",
+				"appointment_type": "_Test Appointment Type with Free Items",
+				"allow_booking_for": "Practitioner",
+				"medical_department": "_Test Medical Department",
+				"default_duration": 20,
+				"items": [
+					{
+						"dt": "Medical Department",
+						"dn": "_Test Medical Department",
+						"op_consulting_charge_item": "HLC-SI-001",
+						"op_consulting_charge": 0,
+					},
+				],
+			},
+			{
+				"doctype": "Appointment Type",
 				"appointment_type": "_Test Appointment Type with Items for Department",
 				"allow_booking_for": "Department",
 				"default_duration": 20,
