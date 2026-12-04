@@ -928,6 +928,7 @@ def get_appointment_billing_item_and_rate(doc: str | dict | Document):
 
 	if doc.get("practitioner"):
 		service_item, practitioner_charge = get_practitioner_billing_details(doc.practitioner, is_inpatient)
+		practitioner_charge = discard_blank_charge(service_item, practitioner_charge)
 
 	if not service_item and doc.get("appointment_type"):
 		service_item, appointment_charge = get_appointment_type_billing_details(
@@ -942,13 +943,27 @@ def get_appointment_billing_item_and_rate(doc: str | dict | Document):
 	if not service_item:
 		throw_config_service_item(is_inpatient)
 
-	if not practitioner_charge and doc.get("practitioner"):
+	if not is_charge_configured(practitioner_charge) and doc.get("practitioner"):
 		throw_config_practitioner_charge(is_inpatient, doc.practitioner)
 
-	if not practitioner_charge and not doc.get("practitioner"):
+	if not is_charge_configured(practitioner_charge) and not doc.get("practitioner"):
 		throw_config_appointment_type_charge(is_inpatient, doc.appointment_type)
 
 	return {"service_item": service_item, "practitioner_charge": practitioner_charge}
+
+
+def is_zero_rate_billing_allowed() -> bool:
+	return bool(frappe.db.get_single_value("Healthcare Settings", "allow_zero_rate_billing"))
+
+
+def is_charge_configured(charge: float | None) -> bool:
+	if charge is None:
+		return False
+	return flt(charge) > 0 or is_zero_rate_billing_allowed()
+
+
+def discard_blank_charge(service_item: str | None, charge: float | None) -> float | None:
+	return charge if service_item else (charge or None)
 
 
 def get_appointment_type_billing_details(appointment_type, dep_su, is_inpatient):
@@ -969,7 +984,7 @@ def get_appointment_type_billing_details(appointment_type, dep_su, is_inpatient)
 			service_item = item_list.get("op_consulting_charge_item")
 			practitioner_charge = item_list.get("op_consulting_charge")
 
-	return service_item, practitioner_charge
+	return service_item, discard_blank_charge(service_item, practitioner_charge)
 
 
 def throw_config_service_item(is_inpatient):
