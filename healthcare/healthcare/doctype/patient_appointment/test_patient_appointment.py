@@ -19,7 +19,12 @@ from healthcare.healthcare.doctype.patient_appointment.patient_appointment impor
 	update_status,
 )
 from healthcare.healthcare.doctype.service_request.service_request import make_clinical_procedure
-from healthcare.tests.factories.encounters import create_encounter_from_appointment
+from healthcare.healthcare.utils import (
+	get_appointment_billing_item_and_rate,
+	get_appointments_to_invoice,
+	get_encounters_to_invoice,
+)
+from healthcare.tests.factories.encounters import create_encounter, create_encounter_from_appointment
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -236,6 +241,139 @@ class TestPatientAppointment(HealthcareTestSuite):
 		self.assertEqual(
 			frappe.db.get_value("Sales Invoice", sales_invoice_name, "paid_amount"), appointment.paid_amount
 		)
+
+	def make_free_appointment(self):
+		frappe.db.set_value(
+			"Healthcare Practitioner",
+			self.practitioner,
+			{"op_consulting_charge": 0, "op_consulting_charge_item": ""},
+		)
+		frappe.db.set_single_value("Healthcare Settings", "enable_free_follow_ups", 0)
+		frappe.db.set_single_value("Healthcare Settings", "show_payment_popup", 1)
+		return create_appointment(
+			self.patient,
+			self.practitioner,
+			add_days(nowdate(), 2),
+			appointment_type="_Test Appointment Type with Free Items",
+		)
+
+	def test_zero_charge_is_rejected_unless_zero_rate_billing_is_allowed(self):
+		frappe.db.set_single_value("Healthcare Settings", "allow_zero_rate_billing", 0)
+
+		self.assertRaises(frappe.ValidationError, self.make_free_appointment)
+
+	def test_zero_rate_appointment_is_invoiced_at_zero(self):
+		frappe.db.set_single_value("Healthcare Settings", "allow_zero_rate_billing", 1)
+
+		appointment = self.make_free_appointment()
+		appointment.reload()
+
+		self.assertEqual(appointment.invoiced, 1)
+		self.assertEqual(appointment.paid_amount, 0)
+		invoice = frappe.get_doc("Sales Invoice", appointment.ref_sales_invoice)
+		self.assertEqual(invoice.docstatus, 1)
+		self.assertEqual(invoice.grand_total, 0)
+		self.assertEqual(invoice.items[0].rate, 0)
+
+	def test_zero_rate_invoice_is_cancelled_with_the_appointment(self):
+		frappe.db.set_single_value("Healthcare Settings", "allow_zero_rate_billing", 1)
+		appointment = self.make_free_appointment()
+
+		update_status(appointment.name, "Cancelled")
+
+		appointment.reload()
+		self.assertEqual(appointment.status, "Cancelled")
+		self.assertEqual(frappe.db.get_value("Sales Invoice", appointment.ref_sales_invoice, "docstatus"), 2)
+
+	def test_unconfigured_practitioner_is_not_billed_at_zero(self):
+		frappe.db.set_single_value("Healthcare Settings", "allow_zero_rate_billing", 1)
+		frappe.db.set_value(
+			"Healthcare Practitioner",
+			self.practitioner,
+			{"op_consulting_charge": 0, "op_consulting_charge_item": ""},
+		)
+
+		self.assertRaises(
+			frappe.ValidationError,
+			get_appointment_billing_item_and_rate,
+			{
+				"doctype": "Patient Appointment",
+				"practitioner": self.practitioner,
+				"appointment_type": "_Test Appointment Type",
+				"department": "_Test Medical Department",
+				"inpatient_record": None,
+			},
+		)
+
+	def set_free_practitioner(self):
+		frappe.db.set_value(
+			"Healthcare Practitioner",
+			self.practitioner,
+			{"op_consulting_charge_item": "HLC-SI-001", "op_consulting_charge": 0},
+		)
+		frappe.db.set_single_value(
+			"Healthcare Settings",
+			{"allow_zero_rate_billing": 1, "enable_free_follow_ups": 0, "show_payment_popup": 0},
+		)
+		frappe.db.set_value("Patient", self.patient, {"inpatient_record": None, "inpatient_status": None})
+
+	def test_invoicing_queue_lists_zero_rate_appointment(self):
+		self.set_free_practitioner()
+		appointment = create_appointment(self.patient, self.practitioner, add_days(nowdate(), 2))
+
+		rows = get_appointments_to_invoice(frappe.get_doc("Patient", self.patient), "_Test Company")
+
+		row = next(row for row in rows if row["reference_name"] == appointment.name)
+		self.assertEqual(row["service"], "HLC-SI-001")
+		self.assertEqual(row["rate"], 0)
+
+	def test_invoicing_queue_lists_zero_rate_encounter(self):
+		self.set_free_practitioner()
+		encounter = create_encounter(self.patient, self.practitioner, submit=True)
+
+		rows = get_encounters_to_invoice(frappe.get_doc("Patient", self.patient), "_Test Company")
+
+		row = next(row for row in rows if row["reference_name"] == encounter.name)
+		self.assertEqual(row["service"], "HLC-SI-001")
+		self.assertEqual(row["rate"], 0)
+
+	def test_appointment_type_without_inpatient_item_is_not_billed_at_zero(self):
+		frappe.db.set_single_value(
+			"Healthcare Settings",
+			{"allow_zero_rate_billing": 1, "inpatient_visit_charge_item": "HLC-SI-002"},
+		)
+		frappe.db.set_value(
+			"Healthcare Practitioner",
+			self.practitioner,
+			{"inpatient_visit_charge": 0, "inpatient_visit_charge_item": ""},
+		)
+
+		self.assertRaises(
+			frappe.ValidationError,
+			get_appointment_billing_item_and_rate,
+			{
+				"doctype": "Patient Appointment",
+				"practitioner": self.practitioner,
+				"appointment_type": "_Test Appointment Type with Free Items",
+				"department": "_Test Medical Department",
+				"inpatient_record": "_Test Inpatient Record",
+			},
+		)
+
+	def test_zero_rate_encounter_is_listed_for_invoicing_at_zero(self):
+		frappe.db.set_single_value("Healthcare Settings", "allow_zero_rate_billing", 1)
+		details = get_appointment_billing_item_and_rate(
+			{
+				"doctype": "Patient Encounter",
+				"practitioner": None,
+				"appointment_type": "_Test Appointment Type with Free Items",
+				"medical_department": "_Test Medical Department",
+				"inpatient_record": None,
+			}
+		)
+
+		self.assertEqual(details["service_item"], "HLC-SI-001")
+		self.assertEqual(details["practitioner_charge"], 0)
 
 	def test_auto_invoicing_based_on_department(self):
 		frappe.db.set_single_value("Healthcare Settings", "enable_free_follow_ups", 1)
