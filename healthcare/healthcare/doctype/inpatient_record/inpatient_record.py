@@ -29,7 +29,7 @@ from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
 from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
 	make_insurance_coverage as generate_insurance_coverage,
 )
-from healthcare.healthcare.utils import validate_nursing_tasks
+from healthcare.healthcare.utils import get_default_selling_price_list, validate_nursing_tasks
 
 
 class InpatientRecord(Document):
@@ -186,50 +186,23 @@ class InpatientRecord(Document):
 
 			item_hours[item]["total_hours"] += hours_diff
 
-		ip_records = list(item_hours.values())
+		ip_records = [record for record in item_hours.values() if record.get("item")]
+		if not ip_records:
+			return
 
-		price_list, price_list_currency = frappe.db.get_values(
-			"Price List", {"selling": 1}, ["name", "currency"]
-		)[0]
+		billing_context = get_billing_context(self)
+		item_details_by_code = get_item_details_by_code([record.item for record in ip_records])
 
 		for inpatient in ip_records:
-			if not inpatient.get("item"):
-				continue
-			item_name, stock_uom = frappe.db.get_value(
-				"Item", inpatient.get("item"), ["item_name", "stock_uom"]
-			)
-			item_row = frappe.db.get_value(
-				"Inpatient Record Item",
-				{"item_code": inpatient.get("item"), "parent": self.name},
-				["name", "quantity", "invoiced"],
-				order_by="idx DESC",
-				as_dict=True,
-			)
+			item_name = item_details_by_code[inpatient.item].item_name
+			stock_uom = item_details_by_code[inpatient.item].stock_uom
+			item_row = get_last_item_row(self, inpatient.item)
 
-			if not self.price_list and not price_list:
-				frappe.throw(
-					_("Selling Price List not found. Please configure a valid Price List in the document.")
-				)
-			ctx: ItemDetailsCtx = ItemDetailsCtx(
-				{
-					"doctype": "Sales Invoice",
-					"item_code": inpatient.get("item"),
-					"company": self.company,
-					"customer": frappe.db.get_value("Patient", self.patient, "customer"),
-					"selling_price_list": self.price_list or price_list,
-					"price_list_currency": self.currency or price_list_currency,
-					"currency": self.currency or price_list_currency,
-					"plc_conversion_rate": 1.0,
-					"conversion_rate": 1.0,
-					"qty": 1,
-				}
-			)
-			item_details = get_item_details(ctx)
-			price_list_rate = item_details.get("price_list_rate")
-			if price_list_rate is None or flt(price_list_rate) == 0:
+			price_list_rate = get_billing_rate(billing_context, inpatient.item)
+			if not flt(price_list_rate):
 				frappe.msgprint(
-					_(
-						f"Item Price for '{get_link_to_form('Item', inpatient.get('item'))}' is set to zero. Please verify."
+					_("Item Price for {0} is set to zero. Please verify.").format(
+						get_link_to_form("Item", inpatient.item)
 					),
 					alert=1,
 					indicator="warning",
@@ -268,11 +241,9 @@ class InpatientRecord(Document):
 				else:
 					# Update existing non-invoiced item row
 					if quantity != item_row.get("quantity"):
-						for item in self.items:
-							if item.name == item_row.get("name"):
-								item.uom = inpatient.get("uom")
-								item.quantity = quantity
-								item.rate = price_list_rate
+						item_row.uom = inpatient.get("uom")
+						item_row.quantity = quantity
+						item_row.rate = price_list_rate
 
 		# Update inpatient occupancy billing time
 		for test in self.inpatient_occupancies:
@@ -790,30 +761,60 @@ def create_stock_entry(items: str | list, inpatient_record: str):
 
 
 def set_item_rate(doc):
-	price_list, price_list_currency = frappe.db.get_values(
-		"Price List", {"selling": 1}, ["name", "currency"]
-	)[0]
+	items_without_rate = [item for item in doc.items if not item.rate]
+	if items_without_rate:
+		billing_context = get_billing_context(doc)
+		for item in items_without_rate:
+			item.rate = get_billing_rate(billing_context, item.item_code)
 
 	for item in doc.items:
-		if not item.rate:
-			ctx: ItemDetailsCtx = ItemDetailsCtx(
-				{
-					"doctype": "Sales Invoice",
-					"item_code": item.get("item_code"),
-					"company": doc.company,
-					"customer": frappe.db.get_value("Patient", doc.patient, "customer"),
-					"selling_price_list": doc.price_list or price_list,
-					"price_list_currency": doc.currency or price_list_currency,
-					"plc_conversion_rate": 1.0,
-					"conversion_rate": 1.0,
-					"currency": doc.currency or price_list_currency,
-				}
-			)
-			item_details = get_item_details(ctx)
-			item.rate = item_details.get("price_list_rate")
-			item.amount = item.rate * item.quantity
+		item.amount = flt(item.rate) * flt(item.quantity)
 
-		item.amount = item.rate * item.quantity
+
+def get_billing_context(doc) -> dict:
+	price_list = doc.price_list or get_default_selling_price_list()
+	if not price_list:
+		frappe.throw(
+			_("Set a Price List on Inpatient Record {0}, or create a selling Price List").format(
+				get_link_to_form("Inpatient Record", doc.name)
+			),
+			title=_("Price List Missing"),
+		)
+
+	currency = doc.currency or frappe.get_cached_value("Price List", price_list, "currency")
+	return {
+		"company": doc.company,
+		"customer": frappe.db.get_value("Patient", doc.patient, "customer"),
+		"selling_price_list": price_list,
+		"price_list_currency": currency,
+		"currency": currency,
+	}
+
+
+def get_billing_rate(billing_context: dict, item_code: str) -> float:
+	ctx = ItemDetailsCtx(
+		{
+			**billing_context,
+			"doctype": "Sales Invoice",
+			"item_code": item_code,
+			"plc_conversion_rate": 1.0,
+			"conversion_rate": 1.0,
+			"qty": 1,
+		}
+	)
+	return flt(get_item_details(ctx).get("price_list_rate"))
+
+
+def get_item_details_by_code(item_codes: list[str]) -> dict:
+	items = frappe.get_all(
+		"Item", filters={"name": ["in", item_codes]}, fields=["name", "item_name", "stock_uom"]
+	)
+	return {item.name: item for item in items}
+
+
+def get_last_item_row(doc, item_code: str):
+	rows = [row for row in doc.items if row.item_code == item_code]
+	return rows[-1] if rows else None
 
 
 def add_occupied_service_unit_in_ip_to_billables():
