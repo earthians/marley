@@ -6,6 +6,7 @@ import frappe
 from frappe.utils import add_to_date, flt, now_datetime, nowtime, today
 
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
+	add_billables_for_inpatient_record,
 	admit_patient,
 	discharge_patient,
 	get_unbilled_inpatient_docs,
@@ -426,6 +427,36 @@ class TestInpatientRecord(HealthcareTestSuite):
 		self.assertEqual(0.5, flt(ip_record.items[0].get("quantity"), 2))
 		self.assertEqual(500, flt(ip_record.items[0].get("amount"), 2))
 
+	def test_daily_billables_skip_a_failing_record(self):
+		frappe.db.delete("Inpatient Record")
+		check_in = add_to_date(now_datetime(), hours=-12)
+		failing = admit_inpatient("_Test Patient 0", get_healthcare_service_unit(), check_in)
+		billed = admit_inpatient("_Test Patient 1", get_healthcare_service_unit(), check_in)
+		# A discharged record clears the patient's link in validate, and the row
+		# without a uom then fails the mandatory check, so the save writes, then raises.
+		frappe.db.set_value("Inpatient Record", failing.name, "status", "Discharged")
+		failing.append("items", {"item_code": "Dextromethorphan", "quantity": 1}).db_insert()
+
+		error_logs_before = count_error_logs(failing.name)
+
+		add_billables_for_inpatient_record(failing.name)
+		add_billables_for_inpatient_record(billed.name)
+
+		self.assertEqual(failing.name, frappe.db.get_value("Patient", failing.patient, "inpatient_record"))
+		self.assertEqual(1, frappe.db.count("Inpatient Record Item", {"parent": failing.name}))
+		self.assertEqual(error_logs_before + 1, count_error_logs(failing.name))
+		self.assertTrue(frappe.db.exists("Inpatient Record Item", {"parent": billed.name}))
+
+
+def count_error_logs(inpatient_record):
+	return len(
+		frappe.get_all(
+			"Error Log",
+			filters={"reference_doctype": "Inpatient Record", "reference_name": inpatient_record},
+			pluck="name",
+		)
+	)
+
 
 def setup_inpatient_settings(key, value):
 	frappe.db.set_single_value("Healthcare Settings", key, value)
@@ -448,12 +479,11 @@ def create_inpatient(patient):
 	return inpatient_record
 
 
-def admit_inpatient():
-	patient = "_Test Patient"
+def admit_inpatient(patient="_Test Patient", service_unit=None, check_in=None):
 	inpatient_record = create_inpatient(patient)
 	inpatient_record.expected_length_of_stay = 0
 	inpatient_record.save(ignore_permissions=True)
-	admit_patient(inpatient_record, get_healthcare_service_unit(), now_datetime())
+	admit_patient(inpatient_record, service_unit or get_healthcare_service_unit(), check_in or now_datetime())
 	return inpatient_record
 
 
