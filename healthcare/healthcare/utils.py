@@ -1222,10 +1222,7 @@ def set_invoiced(item, method, ref_invoice=None):
 			frappe.db.set_value(item.reference_dt, item.reference_dn, "invoiced", invoiced)
 
 	if item.reference_dt == "Inpatient Record Item":
-		record_occupancy_invoice(
-			frappe.db.get_value("Inpatient Record Item", item.reference_dn, "inpatient_occupancy"),
-			signed_qty(item, invoiced),
-		)
+		record_occupancy_invoice(get_rent_row_occupancy(item.reference_dn), signed_qty(item, invoiced))
 
 	if item.reference_dt == "Patient Appointment":
 		if frappe.db.get_value("Patient Appointment", item.reference_dn, "procedure_template"):
@@ -1265,6 +1262,11 @@ def signed_qty(item, invoiced):
 	return flt(item.qty) if invoiced else -flt(item.qty)
 
 
+def get_rent_row_occupancy(inpatient_record_item):
+	"""The stay a rent row bills; None for any other Inpatient Record Item."""
+	return frappe.db.get_value("Inpatient Record Item", inpatient_record_item, "inpatient_occupancy")
+
+
 def validate_invoiced_on_submit(item):
 	is_invoiced = False
 	if (
@@ -1295,6 +1297,8 @@ def validate_invoiced_on_submit(item):
 
 	if item.reference_dt == "Inpatient Occupancy" and not item.get("insurance_coverage"):
 		validate_occupancy_invoice(item.reference_dn, item.qty)
+	elif item.reference_dt == "Inpatient Record Item":
+		validate_occupancy_invoice(get_rent_row_occupancy(item.reference_dn), item.qty)
 	if is_invoiced:
 		frappe.throw(
 			_("The item referenced by {0} - {1} is already invoiced").format(
