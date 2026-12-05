@@ -26,6 +26,11 @@ from frappe.utils import (
 from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
+from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import (
+	get_rent_unit_type,
+	get_unbilled_qty,
+	is_rent_pending,
+)
 from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
 from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
 	make_insurance_coverage as generate_insurance_coverage,
@@ -145,113 +150,51 @@ class InpatientRecord(Document):
 
 	@frappe.whitelist()
 	def add_service_unit_rent_to_billable_items(self):
-		io = frappe.qb.DocType("Inpatient Occupancy")
-		su = frappe.qb.DocType("Healthcare Service Unit")
-		sut = frappe.qb.DocType("Healthcare Service Unit Type")
-
-		query = (
-			frappe.qb.from_(io)
-			.left_join(su)
-			.on(io.service_unit == su.name)
-			.left_join(sut)
-			.on(su.service_unit_type == sut.name)
-			.select(
-				io.check_in,
-				io.check_out,
-				io.left,
-				io.parent,
-				io.name,
-				sut.item,
-				sut.uom,
-				sut.rate,
-				sut.no_of_hours,
-				sut.minimum_billable_qty,
-			)
-			.where(io.parent == self.name)
-		)
-
-		inpatient_details = query.run(as_dict=True)
-		item_hours = {}
-
-		# Calculate total hours for each item
-		for record in inpatient_details:
-			check_in = get_datetime(record["check_in"])
-			check_out = get_datetime(record["check_out"]) if record["check_out"] else get_datetime()
-
-			hours_diff = time_diff_in_hours(check_out, check_in)
-			item = record.get("item")
-
-			if item not in item_hours:
-				record["total_hours"] = 0
-				item_hours[item] = record
-
-			item_hours[item]["total_hours"] += hours_diff
-
-		ip_records = [record for record in item_hours.values() if record.get("item")]
-		if not ip_records:
+		stays = self.get_billable_stays()
+		if not stays:
 			return
 
 		billing_context = get_billing_context(self)
-		item_details_by_code = get_item_details_by_code([record.item for record in ip_records])
-
-		for inpatient in ip_records:
-			item_name = item_details_by_code[inpatient.item].item_name
-			stock_uom = item_details_by_code[inpatient.item].stock_uom
-			item_row = get_last_item_row(self, inpatient.item)
-
-			price_list_rate = get_billing_rate(billing_context, inpatient.item)
-			if not flt(price_list_rate):
-				frappe.msgprint(
-					_("Item Price for {0} is set to zero. Please verify.").format(
-						get_link_to_form("Item", inpatient.item)
-					),
-					alert=1,
-					indicator="warning",
-					title=_("Warning!"),
-				)
-
-			minimum_billable_qty = inpatient.get("minimum_billable_qty")
-			total_qty = (
-				(inpatient.get("total_hours") / (inpatient.get("no_of_hours") or 1))
-				if inpatient.get("total_hours")
-				else 0
-			)
-			quantity = max(total_qty, minimum_billable_qty)
-
-			# Add or update item row based on existing data
-			if not item_row:
-				# Add new item row if none exists
-				se_child = self.append("items")
-				se_child.item_code = inpatient.get("item")
-				se_child.item_name = item_name
-				se_child.stock_uom = stock_uom
-				se_child.uom = inpatient.get("uom")
-				se_child.quantity = quantity
-				se_child.rate = price_list_rate
-			else:
-				if item_row.get("invoiced"):
-					# Add new row if invoiced and additional quantity exists
-					if item_row.get("quantity") and quantity and quantity > item_row.get("quantity"):
-						se_child = self.append("items")
-						se_child.item_code = inpatient.get("item")
-						se_child.item_name = item_name
-						se_child.stock_uom = stock_uom
-						se_child.uom = inpatient.get("uom")
-						se_child.quantity = quantity - item_row.get("quantity")
-						se_child.rate = price_list_rate
-				else:
-					# Update existing non-invoiced item row
-					if quantity != item_row.get("quantity"):
-						item_row.uom = inpatient.get("uom")
-						item_row.quantity = quantity
-						item_row.rate = price_list_rate
-
-		# Update inpatient occupancy billing time
-		for test in self.inpatient_occupancies:
-			if test.name == inpatient.get("name"):
-				test.scheduled_billing_time = now()
+		item_details_by_code = get_item_details_by_code([unit_type.item for occupancy, unit_type in stays])
+		for occupancy, unit_type in stays:
+			item = item_details_by_code[unit_type.item]
+			self.set_rent_row(occupancy, unit_type, item, get_rent_rate(billing_context, item.name))
+			occupancy.scheduled_billing_time = now()
 
 		self.save()
+
+	def get_billable_stays(self):
+		"""Each stay in a billable bed, with the bed's Service Unit Type."""
+		stays = [(occupancy, get_rent_unit_type(occupancy)) for occupancy in self.inpatient_occupancies]
+		return [(occupancy, unit_type) for occupancy, unit_type in stays if unit_type]
+
+	def set_rent_row(self, occupancy, unit_type, item, rate):
+		"""One uninvoiced row for each stay, holding all of its rent not billed yet."""
+		rows = self.get_uninvoiced_rent_rows(occupancy.name)
+		qty = get_unbilled_qty(occupancy, unit_type)
+		for extra_row in rows[1:] if qty else rows:
+			self.remove(extra_row)
+		if not qty:
+			return
+
+		row = rows[0] if rows else self.append_rent_row(occupancy, item)
+		row.uom = unit_type.uom
+		row.quantity = qty
+		row.rate = rate
+
+	def get_uninvoiced_rent_rows(self, occupancy_name):
+		return [row for row in self.items if row.inpatient_occupancy == occupancy_name and not row.invoiced]
+
+	def append_rent_row(self, occupancy, item):
+		return self.append(
+			"items",
+			{
+				"item_code": item.name,
+				"item_name": item.item_name,
+				"stock_uom": item.stock_uom,
+				"inpatient_occupancy": occupancy.name,
+			},
+		)
 
 	@frappe.whitelist()
 	def create_insurance_coverage(self):
@@ -412,11 +355,17 @@ def set_ip_child_records(inpatient_record, inpatient_record_child, encounter_chi
 
 
 def check_out_inpatient(inpatient_record):
+	bills_before_discharge = not frappe.db.get_single_value(
+		"Healthcare Settings", "allow_discharge_despite_unbilled_services"
+	)
 	if inpatient_record.inpatient_occupancies:
 		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 			if inpatient_occupancy.left != 1:
 				inpatient_occupancy.left = True
 				inpatient_occupancy.check_out = now_datetime()
+				# The discharge bill covers the bed up to its own time; the minutes after it go unbilled.
+				if bills_before_discharge and flt(inpatient_occupancy.billed_qty):
+					inpatient_occupancy.invoiced = 1
 				frappe.db.set_value(
 					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
 				)
@@ -492,12 +441,11 @@ def get_pending_invoices(inpatient_record):
 		if inpatient_record.inpatient_occupancies:
 			service_unit_names = False
 			for inpatient_occupancy in inpatient_record.inpatient_occupancies:
-				if not inpatient_occupancy.invoiced:
-					if is_service_unit_billable(inpatient_occupancy.service_unit):
-						if service_unit_names:
-							service_unit_names += ", " + inpatient_occupancy.service_unit
-						else:
-							service_unit_names = inpatient_occupancy.service_unit
+				if is_rent_pending(inpatient_occupancy):
+					if service_unit_names:
+						service_unit_names += ", " + inpatient_occupancy.service_unit
+					else:
+						service_unit_names = inpatient_occupancy.service_unit
 			if service_unit_names:
 				pending_invoices["Inpatient Occupancy"] = service_unit_names
 	else:
@@ -656,19 +604,6 @@ def get_leave_from(doctype, txt, searchfield, start, page_len, filters):
 	)
 
 
-def is_service_unit_billable(service_unit):
-	service_unit_doc = frappe.qb.DocType("Healthcare Service Unit")
-	service_unit_type = frappe.qb.DocType("Healthcare Service Unit Type")
-	result = (
-		frappe.qb.from_(service_unit_doc)
-		.left_join(service_unit_type)
-		.on(service_unit_doc.service_unit_type == service_unit_type.name)
-		.select(service_unit_type.is_billable)
-		.where(service_unit_doc.name == service_unit)
-	).run(as_dict=1)
-	return result[0].get("is_billable", 0)
-
-
 @frappe.whitelist()
 def set_ip_order_cancelled(inpatient_record: str, reason: str, encounter: str | None = None) -> None:
 	frappe.has_permission("Inpatient Record", "write", inpatient_record, throw=True)
@@ -804,9 +739,18 @@ def get_item_details_by_code(item_codes: list[str]) -> dict:
 	return {item.name: item for item in items}
 
 
-def get_last_item_row(doc, item_code: str):
-	rows = [row for row in doc.items if row.item_code == item_code]
-	return rows[-1] if rows else None
+def get_rent_rate(billing_context: dict, item_code: str) -> float:
+	rate = get_billing_rate(billing_context, item_code)
+	if not rate:
+		frappe.msgprint(
+			_("Item Price for {0} is set to zero. Please verify.").format(
+				get_link_to_form("Item", item_code)
+			),
+			alert=1,
+			indicator="warning",
+			title=_("Warning!"),
+		)
+	return rate
 
 
 def add_occupied_service_unit_in_ip_to_billables():
