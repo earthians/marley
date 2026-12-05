@@ -160,6 +160,48 @@ class TestInpatientRent(HealthcareTestSuite):
 			self.bill_rent_by_push()
 			self.assertEqual([1], uninvoiced_qty(write_rent_rows(record)))
 
+	def test_insurance_pays_the_approved_days_and_the_patient_the_rest(self):
+		self.bill_rent_by_pull()
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_for_three_days()
+			coverage = insure_stay(record, 2)
+			self.assertEqual([(2, coverage), (1, None)], rent_lines(record))
+
+			occupancy = record.inpatient_occupancies[0].name
+			invoice("Inpatient Occupancy", occupancy, 2)
+			invoice("Inpatient Occupancy", occupancy, 1)
+			self.assertEqual([], rent_lines(record))
+			self.assertTrue(frappe.db.get_value("Inpatient Occupancy", occupancy, "invoiced"))
+
+	def test_insurance_covering_more_than_the_stay_bills_only_the_stay(self):
+		self.bill_rent_by_pull()
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_for_three_days()
+			coverage = insure_stay(record, 5)
+			self.assertEqual([(3, coverage)], rent_lines(record))
+
+	def test_billables_leave_insured_days_to_the_insurance_bill(self):
+		self.bill_rent_by_push()
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_for_three_days()
+			coverage = insure_stay(record, 2)
+			rent_row = write_rent_rows(record)[0]
+			self.assertEqual(1, rent_row.quantity)
+			self.assertEqual([(2, coverage)], rent_lines(record))
+
+			invoice("Inpatient Record Item", rent_row.name, 1)
+			self.assertEqual(["Inpatient Occupancy"], list(pending_invoices(record)))
+
+			invoice("Inpatient Occupancy", record.inpatient_occupancies[0].name, 2)
+			self.assertEqual({}, pending_invoices(record))
+
+	def test_billables_list_an_uninsured_stay_once_as_its_rent_row(self):
+		self.bill_rent_by_push()
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_for_three_days()
+			write_rent_rows(record)
+			self.assertEqual(["Items"], list(pending_invoices(record)))
+
 	def bill_rent_by_pull(self):
 		self.set_automatic_billables(0)
 
@@ -187,6 +229,51 @@ def admit_in_two_stays():
 	transfer_patient(record, service_unit, "2026-11-11 08:00:00")
 	record.reload()
 	return record
+
+
+def admit_for_three_days():
+	record = admit_at("2026-11-10 08:00:00")
+	occupancy = record.inpatient_occupancies[0]
+	patient_leave_service_unit(record, "2026-11-13 08:00:00", occupancy.service_unit)
+	record.reload()
+	return record
+
+
+def insure_stay(record, qty):
+	"""An approved coverage for the first stay; the policy behind it is not needed for rent."""
+	coverage = frappe.get_doc(
+		{
+			"doctype": "Patient Insurance Coverage",
+			"name": "_Test Bed Rent Coverage",
+			"patient": record.patient,
+			"company": record.company,
+			"insurance_payor": "_Test Insurance Payor",
+			"policy_number": "_Test Bed Rent Policy",
+			"item_code": "_Test Service Unit Type - Occupancy",
+			"price_list_rate": 3000,
+			"coverage": 100,
+			"qty": qty,
+			"status": "Approved",
+			"coverage_validity_end_date": "2026-12-31",
+			"docstatus": 1,
+		}
+	)
+	frappe.db.delete("Patient Insurance Coverage", {"name": coverage.name})
+	coverage.db_insert()
+	frappe.db.set_value(
+		"Inpatient Occupancy", record.inpatient_occupancies[0].name, "insurance_coverage", coverage.name
+	)
+	record.reload()
+	return coverage.name
+
+
+def rent_lines(record):
+	services = get_inpatient_services_to_invoice(frappe.get_doc("Patient", record.patient), record.company)
+	return [
+		(service["qty"], service.get("insurance_coverage"))
+		for service in services
+		if service["reference_type"] == "Inpatient Occupancy"
+	]
 
 
 def invoice(reference_dt, reference_dn, qty, method="on_submit"):

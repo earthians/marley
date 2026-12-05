@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder.functions import IfNull
-from frappe.utils import add_to_date, flt, get_datetime, now_datetime, time_diff_in_hours
+from frappe.utils import add_to_date, flt, get_datetime, getdate, now_datetime, time_diff_in_hours
 
 
 class InpatientOccupancy(Document):
@@ -64,6 +64,93 @@ def is_rent_pending(occupancy):
 	return not flt(occupancy.billed_qty)
 
 
+def get_valid_coverage(occupancy, company):
+	"""The stay's insurance approval, while it can still be billed."""
+	if not occupancy.insurance_coverage:
+		return None
+	coverage = frappe.db.get_value(
+		"Patient Insurance Coverage",
+		occupancy.insurance_coverage,
+		[
+			"name",
+			"status",
+			"coverage",
+			"discount",
+			"price_list_rate",
+			"item_code",
+			"qty",
+			"qty_invoiced",
+			"policy_number",
+			"coverage_validity_end_date",
+			"company",
+			"insurance_payor",
+		],
+		as_dict=True,
+	)
+	if (
+		coverage
+		and coverage.status in ("Approved", "Partly Invoiced")
+		and coverage.company == company
+		and getdate() <= getdate(coverage.coverage_validity_end_date)
+	):
+		return coverage
+	return None
+
+
+def get_covered_qty(occupancy, unit_type, coverage):
+	if not coverage:
+		return 0
+	approved_qty = max(flt(coverage.qty) - flt(coverage.qty_invoiced), 0)
+	return flt(min(approved_qty, get_unbilled_qty(occupancy, unit_type)), get_qty_precision())
+
+
+def has_insured_rent_pending(occupancy, company):
+	"""With automatic billables the patient's days wait as rent rows, so only the insured
+	days wait on the stay itself."""
+	unit_type = None if occupancy.invoiced else get_rent_unit_type(occupancy)
+	if not unit_type:
+		return False
+	return bool(get_covered_qty(occupancy, unit_type, get_valid_coverage(occupancy, company)))
+
+
+def get_patient_qty(occupancy, unit_type, coverage):
+	"""Days above the insurance approval are the patient's, at the normal rate."""
+	covered_qty = get_covered_qty(occupancy, unit_type, coverage)
+	return flt(get_unbilled_qty(occupancy, unit_type) - covered_qty, get_qty_precision())
+
+
+def get_coverage_rent_line(occupancy, unit_type, coverage):
+	qty = get_covered_qty(occupancy, unit_type, coverage)
+	if not qty:
+		return None
+	return {
+		"reference_type": "Inpatient Occupancy",
+		"reference_name": occupancy.name,
+		"insurance_coverage": coverage.name,
+		"patient_insurance_policy": coverage.policy_number,
+		"insurance_payor": coverage.insurance_payor,
+		"service": coverage.item_code,
+		"rate": coverage.price_list_rate,
+		"coverage_percentage": coverage.coverage,
+		"discount_percentage": coverage.discount,
+		"coverage_rate": coverage.price_list_rate,
+		"coverage_qty": coverage.qty,
+		"qty": qty,
+	}
+
+
+def get_patient_rent_line(occupancy, unit_type, coverage):
+	qty = get_patient_qty(occupancy, unit_type, coverage)
+	if not qty:
+		return None
+	return {
+		"reference_type": "Inpatient Occupancy",
+		"reference_name": occupancy.name,
+		"service": unit_type.item,
+		"qty": qty,
+	}
+
+
 def get_billed_until(occupancy, unit_type, billed_qty):
 	if not flt(billed_qty):
 		return None
@@ -79,7 +166,7 @@ def get_qty_precision():
 	return frappe.get_precision("Inpatient Occupancy", "billed_qty") or 3
 
 
-def record_occupancy_invoice(occupancy_name, qty, closes_occupancy=False):
+def record_occupancy_invoice(occupancy_name, qty):
 	"""Add a Sales Invoice line's qty to the stay; a cancelled line passes a negative qty."""
 	if not occupancy_name:
 		return
@@ -96,8 +183,7 @@ def record_occupancy_invoice(occupancy_name, qty, closes_occupancy=False):
 		occupancy_name,
 		{
 			"billed_until": get_billed_until(occupancy, unit_type, billed_qty) if unit_type else None,
-			"invoiced": closes_occupancy
-			or bool(unit_type and is_fully_billed(occupancy, unit_type, billed_qty)),
+			"invoiced": bool(unit_type and is_fully_billed(occupancy, unit_type, billed_qty)),
 		},
 	)
 	touch_inpatient_record(occupancy.parent)
