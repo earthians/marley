@@ -25,7 +25,10 @@ from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings impor
 	get_income_account,
 )
 from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import (
-	get_unbilled_qty,
+	get_coverage_rent_line,
+	get_patient_rent_line,
+	get_rent_unit_type,
+	get_valid_coverage,
 	record_occupancy_invoice,
 	validate_occupancy_invoice,
 )
@@ -486,91 +489,44 @@ def get_observations_to_invoice(patient, company):
 
 
 def get_inpatient_services_to_invoice(patient, company):
+	automatic = frappe.db.get_single_value("Healthcare Settings", "automatically_generate_billable")
+	services_to_invoice = get_rent_to_invoice(patient, company, insured_only=automatic)
+	return services_to_invoice + get_inpatient_record_items_to_invoice(
+		patient, company, issued_stock_only=not automatic
+	)
+
+
+def get_rent_to_invoice(patient, company, insured_only):
+	"""Insurance pays the approved days and the patient the rest. With automatic billables,
+	the patient's days are already rent rows on the Inpatient Record."""
 	services_to_invoice = []
-
-	if not frappe.db.get_single_value("Healthcare Settings", "automatically_generate_billable"):
-		ip_record = DocType("Inpatient Record")
-		ip_occupancy = DocType("Inpatient Occupancy")
-
-		inpatient_services = (
-			frappe.qb.from_(ip_occupancy)
-			.join(ip_record)
-			.on(ip_occupancy.parent == ip_record.name)
-			.select(ip_occupancy.star)
-			.where(
-				(ip_record.patient == patient.name)
-				& (ip_record.company == company)
-				& (ip_occupancy.invoiced == 0)
-			)
-			.run(as_dict=True)
-		)
-
-		for inpatient_occupancy in inpatient_services:
-			service_unit_type = frappe.db.get_value(
-				"Healthcare Service Unit", inpatient_occupancy.service_unit, "service_unit_type"
-			)
-			service_unit_type = frappe.get_cached_doc("Healthcare Service Unit Type", service_unit_type)
-			if service_unit_type and service_unit_type.is_billable:
-				coverage_details = None
-				if inpatient_occupancy.insurance_coverage:
-					coverage_details = frappe.get_cached_value(
-						"Patient Insurance Coverage",
-						inpatient_occupancy.insurance_coverage,
-						[
-							"status",
-							"coverage",
-							"discount",
-							"price_list_rate",
-							"item_code",
-							"qty",
-							"policy_number",
-							"coverage_validity_end_date",
-							"company",
-							"insurance_payor",
-						],
-						as_dict=True,
-					)
-
-				if (
-					coverage_details
-					and coverage_details.status in ["Approved", "Partly Invoiced"]
-					and getdate() <= coverage_details.coverage_validity_end_date
-					and company == coverage_details.company
-				):
-					services_to_invoice.append(
-						{
-							"reference_type": "Inpatient Occupancy",
-							"reference_name": inpatient_occupancy.name,
-							"insurance_coverage": inpatient_occupancy.insurance_coverage,
-							"patient_insurance_policy": coverage_details.policy_number,
-							"insurance_payor": coverage_details.insurance_payor,
-							"service": coverage_details.item_code,
-							"rate": coverage_details.price_list_rate,
-							"coverage_percentage": coverage_details.coverage,
-							"discount_percentage": coverage_details.discount,
-							"coverage_rate": coverage_details.price_list_rate,
-							"coverage_qty": coverage_details.qty,
-							"qty": coverage_details.qty,
-						}
-					)
-				else:
-					qty = get_unbilled_qty(inpatient_occupancy, service_unit_type)
-					if qty:
-						services_to_invoice.append(
-							{
-								"reference_type": "Inpatient Occupancy",
-								"reference_name": inpatient_occupancy.name,
-								"service": service_unit_type.item,
-								"qty": qty,
-							}
-						)
-
-		services_to_invoice += get_inpatient_record_items_to_invoice(patient, company, issued_stock_only=True)
-
-	else:  # TODO: if automatically_generate_billable is turned off, handle insurance
-		services_to_invoice += get_inpatient_record_items_to_invoice(patient, company)
-
+	for occupancy in get_uninvoiced_occupancies(patient, company):
+		unit_type = get_rent_unit_type(occupancy)
+		if not unit_type:
+			continue
+		coverage = get_valid_coverage(occupancy, company)
+		lines = [get_coverage_rent_line(occupancy, unit_type, coverage)]
+		if not insured_only:
+			lines.append(get_patient_rent_line(occupancy, unit_type, coverage))
+		services_to_invoice += [line for line in lines if line]
 	return services_to_invoice
+
+
+def get_uninvoiced_occupancies(patient, company):
+	ip_record = DocType("Inpatient Record")
+	ip_occupancy = DocType("Inpatient Occupancy")
+	return (
+		frappe.qb.from_(ip_occupancy)
+		.join(ip_record)
+		.on(ip_occupancy.parent == ip_record.name)
+		.select(ip_occupancy.star)
+		.where(
+			(ip_record.patient == patient.name)
+			& (ip_record.company == company)
+			& (ip_occupancy.invoiced == 0)
+		)
+		.run(as_dict=True)
+	)
 
 
 def get_inpatient_record_items_to_invoice(patient, company, issued_stock_only=False):
@@ -1212,11 +1168,7 @@ def set_invoiced(item, method, ref_invoice=None):
 		else:
 			frappe.db.set_value(item.reference_dt, item.reference_dn, "invoiced", invoiced)
 	elif item.reference_dt == "Inpatient Occupancy":
-		record_occupancy_invoice(
-			item.reference_dn,
-			signed_qty(item, invoiced),
-			closes_occupancy=invoiced and bool(item.get("insurance_coverage")),
-		)
+		record_occupancy_invoice(item.reference_dn, signed_qty(item, invoiced))
 	else:
 		if item.reference_dt not in ["Service Request", "Medication Request", "Patient"]:
 			frappe.db.set_value(item.reference_dt, item.reference_dn, "invoiced", invoiced)
@@ -1295,7 +1247,7 @@ def validate_invoiced_on_submit(item):
 	else:
 		is_invoiced = frappe.db.get_value(item.reference_dt, item.reference_dn, "invoiced")
 
-	if item.reference_dt == "Inpatient Occupancy" and not item.get("insurance_coverage"):
+	if item.reference_dt == "Inpatient Occupancy":
 		validate_occupancy_invoice(item.reference_dn, item.qty)
 	elif item.reference_dt == "Inpatient Record Item":
 		validate_occupancy_invoice(get_rent_row_occupancy(item.reference_dn), item.qty)

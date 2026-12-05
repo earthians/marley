@@ -26,8 +26,10 @@ from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
 from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import (
+	get_patient_qty,
 	get_rent_unit_type,
-	get_unbilled_qty,
+	get_valid_coverage,
+	has_insured_rent_pending,
 	is_rent_pending,
 )
 from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
@@ -168,9 +170,10 @@ class InpatientRecord(Document):
 		return [(occupancy, unit_type) for occupancy, unit_type in stays if unit_type]
 
 	def set_rent_row(self, occupancy, unit_type, item, rate):
-		"""One uninvoiced row for each stay, holding all of its rent not billed yet."""
+		"""One uninvoiced row for each stay, holding the rent not billed yet that insurance
+		does not pay. The insured days are billed from the stay itself."""
 		rows = self.get_uninvoiced_rent_rows(occupancy.name)
-		qty = get_unbilled_qty(occupancy, unit_type)
+		qty = get_patient_qty(occupancy, unit_type, get_valid_coverage(occupancy, self.company))
 		for extra_row in rows[1:] if qty else rows:
 			self.remove(extra_row)
 		if not qty:
@@ -436,18 +439,20 @@ def validate_inpatient_invoicing(inpatient_record):
 
 def get_pending_invoices(inpatient_record):
 	pending_invoices = {}
-	if not frappe.db.get_single_value("Healthcare Settings", "automatically_generate_billable"):
-		if inpatient_record.inpatient_occupancies:
-			service_unit_names = False
-			for inpatient_occupancy in inpatient_record.inpatient_occupancies:
-				if is_rent_pending(inpatient_occupancy):
-					if service_unit_names:
-						service_unit_names += ", " + inpatient_occupancy.service_unit
-					else:
-						service_unit_names = inpatient_occupancy.service_unit
-			if service_unit_names:
-				pending_invoices["Inpatient Occupancy"] = service_unit_names
-	else:
+	automatic = frappe.db.get_single_value("Healthcare Settings", "automatically_generate_billable")
+	unbilled_stays = [
+		occupancy.service_unit
+		for occupancy in inpatient_record.inpatient_occupancies
+		if (
+			has_insured_rent_pending(occupancy, inpatient_record.company)
+			if automatic
+			else is_rent_pending(occupancy)
+		)
+	]
+	if unbilled_stays:
+		pending_invoices["Inpatient Occupancy"] = ", ".join(unbilled_stays)
+
+	if automatic:
 		if inpatient_record.items:
 			service_unit_names = False
 			for item in inpatient_record.items:
