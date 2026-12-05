@@ -132,7 +132,7 @@ class TestApprovalAccess(HealthcareTestSuite):
 
 	def test_a_request_behind_a_readable_observation_is_used(self):
 		template = reagent_template("Access Scan", unit_type=ANALYSER)
-		request = service_request_for(template, "_Test Consumables Ultrasound")
+		request = service_request_for(template, "_Test Consumables Ultrasound", patient=self.allowed)
 		new_observation(template, patient=self.allowed, service_request=request)
 		with self.set_user(APPROVER):
 			self.assertEqual(get_service_unit_type(template.name, request), "_Test Consumables Ultrasound")
