@@ -27,6 +27,19 @@ frappe.ui.form.on("Observation", {
 			};
 		});
 
+		frm.set_query("service_request", function () {
+			return {
+				filters: {
+					patient: frm.doc.patient,
+					company: frm.doc.company,
+					template_dt: "Observation Template",
+					template_dn: frm.doc.observation_template,
+					status: "active-Request Status",
+					docstatus: 1,
+				},
+			};
+		});
+
 		set_service_unit_query(frm);
 		healthcare.ConsumablesReview.set_batch_query(frm);
 		healthcare.ConsumablesReview.ask_once_before_submit(frm);
