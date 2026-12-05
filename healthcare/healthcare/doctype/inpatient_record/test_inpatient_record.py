@@ -370,6 +370,7 @@ class TestInpatientRecord(HealthcareTestSuite):
 
 	def test_validate_billables(self):
 		frappe.db.delete("Inpatient Record")
+		setup_inpatient_settings("automatically_generate_billable", 1)
 
 		# Setup test patient and inpatient record
 		patient = "_Test Patient"
@@ -431,6 +432,7 @@ class TestInpatientRecord(HealthcareTestSuite):
 
 	def test_daily_billables_skip_a_failing_record(self):
 		frappe.db.delete("Inpatient Record")
+		setup_inpatient_settings("automatically_generate_billable", 1)
 		check_in = add_to_date(now_datetime(), hours=-12)
 		failing = admit_inpatient("_Test Patient 0", get_healthcare_service_unit(), check_in)
 		billed = admit_inpatient("_Test Patient 1", get_healthcare_service_unit(), check_in)
@@ -450,11 +452,10 @@ class TestInpatientRecord(HealthcareTestSuite):
 		self.assertTrue(frappe.db.exists("Inpatient Record Item", {"parent": billed.name}))
 
 	def test_pull_lists_issued_stock_once_and_writes_nothing(self):
-		frappe.db.delete("Inpatient Record")
 		setup_inpatient_settings("automatically_generate_billable", 0)
 		service_unit = get_healthcare_service_unit()
 		ip_record = admit_inpatient(
-			service_unit=service_unit, check_in=add_to_date(now_datetime(), hours=-12)
+			"_Test Bed Rent Patient", service_unit, add_to_date(now_datetime(), hours=-12)
 		)
 		patient_leave_service_unit(ip_record, add_to_date(now_datetime(), hours=-6), service_unit)
 		transfer_patient(ip_record, service_unit, add_to_date(now_datetime(), hours=-6))
