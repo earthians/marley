@@ -565,44 +565,42 @@ def get_inpatient_services_to_invoice(patient, company):
 							"qty": qty,
 						}
 					)
-					inpatient_record_doc = frappe.get_doc("Inpatient Record", inpatient_occupancy.parent)
-					for item in inpatient_record_doc.items:
-						if item.stock_entry and not item.invoiced:
-							services_to_invoice.append(
-								{
-									"reference_type": "Inpatient Record Item",
-									"reference_name": item.name,
-									"service": item.item_code,
-									"qty": item.quantity,
-								}
-							)
-					inpatient_record_doc.add_service_unit_rent_to_billable_items()
+
+		services_to_invoice += get_inpatient_record_items_to_invoice(patient, company, issued_stock_only=True)
 
 	else:  # TODO: if automatically_generate_billable is turned off, handle insurance
-		ip = frappe.qb.DocType("Inpatient Record")
-		iri = frappe.qb.DocType("Inpatient Record Item")
-
-		query = (
-			frappe.qb.from_(iri)
-			.select(iri.name, iri.item_code, iri.quantity)
-			.join(ip)
-			.on(iri.parent == ip.name)
-			.where((ip.patient == patient.name) & (ip.company == company) & (iri.invoiced == 0))
-		)
-
-		inpatient_services = query.run(as_dict=True)
-
-		for inpatient_occupancy in inpatient_services:
-			services_to_invoice.append(
-				{
-					"reference_type": "Inpatient Record Item",
-					"reference_name": inpatient_occupancy.name,
-					"service": inpatient_occupancy.item_code,
-					"qty": inpatient_occupancy.quantity,
-				}
-			)
+		services_to_invoice += get_inpatient_record_items_to_invoice(patient, company)
 
 	return services_to_invoice
+
+
+def get_inpatient_record_items_to_invoice(patient, company, issued_stock_only=False):
+	inpatient_record = frappe.qb.DocType("Inpatient Record")
+	record_item = frappe.qb.DocType("Inpatient Record Item")
+
+	query = (
+		frappe.qb.from_(record_item)
+		.join(inpatient_record)
+		.on(record_item.parent == inpatient_record.name)
+		.select(record_item.name, record_item.item_code, record_item.quantity)
+		.where(
+			(inpatient_record.patient == patient.name)
+			& (inpatient_record.company == company)
+			& (record_item.invoiced == 0)
+		)
+	)
+	if issued_stock_only:
+		query = query.where(IfNull(record_item.stock_entry, "") != "")
+
+	return [
+		{
+			"reference_type": "Inpatient Record Item",
+			"reference_name": item.name,
+			"service": item.item_code,
+			"qty": item.quantity,
+		}
+		for item in query.run(as_dict=True)
+	]
 
 
 def get_emergency_services_to_invoice(patient, company):
