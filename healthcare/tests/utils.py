@@ -880,6 +880,13 @@ class BootStrapTestData:
 			},
 			{
 				"doctype": "Patient",
+				"name": "_Test Observation Order Patient",
+				"first_name": "_Test Observation Order Patient",
+				"sex": "Female",
+				"customer_group": "Individual",
+			},
+			{
+				"doctype": "Patient",
 				"name": "_Test Allergic Patient",
 				"first_name": "_Test Allergic Patient",
 				"sex": "Female",
