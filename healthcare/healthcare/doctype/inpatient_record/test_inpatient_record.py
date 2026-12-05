@@ -10,11 +10,13 @@ from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	admit_patient,
 	discharge_patient,
 	get_unbilled_inpatient_docs,
+	patient_leave_service_unit,
 	schedule_discharge,
+	transfer_patient,
 )
-from healthcare.healthcare.utils import get_encounters_to_invoice
+from healthcare.healthcare.utils import get_encounters_to_invoice, get_inpatient_services_to_invoice
 from healthcare.tests.factories.encounters import create_encounter_with_lab_tests
-from healthcare.tests.factories.inpatient import mark_invoiced_inpatient_occupancy
+from healthcare.tests.factories.inpatient import make_stock_entry, mark_invoiced_inpatient_occupancy
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -446,6 +448,30 @@ class TestInpatientRecord(HealthcareTestSuite):
 		self.assertEqual(1, frappe.db.count("Inpatient Record Item", {"parent": failing.name}))
 		self.assertEqual(error_logs_before + 1, count_error_logs(failing.name))
 		self.assertTrue(frappe.db.exists("Inpatient Record Item", {"parent": billed.name}))
+
+	def test_pull_lists_issued_stock_once_and_writes_nothing(self):
+		frappe.db.delete("Inpatient Record")
+		setup_inpatient_settings("automatically_generate_billable", 0)
+		service_unit = get_healthcare_service_unit()
+		ip_record = admit_inpatient(
+			service_unit=service_unit, check_in=add_to_date(now_datetime(), hours=-12)
+		)
+		patient_leave_service_unit(ip_record, add_to_date(now_datetime(), hours=-6), service_unit)
+		transfer_patient(ip_record, service_unit, add_to_date(now_datetime(), hours=-6))
+		ip_record.append(
+			"items",
+			{"item_code": "Dextromethorphan", "uom": "Nos", "quantity": 2, "stock_entry": make_stock_entry()},
+		).db_insert()
+
+		services = get_inpatient_services_to_invoice(
+			frappe.get_doc("Patient", ip_record.patient), "_Test Company"
+		)
+
+		self.assertEqual(2, len(ip_record.inpatient_occupancies))
+		self.assertEqual(
+			1, len([service for service in services if service["reference_type"] == "Inpatient Record Item"])
+		)
+		self.assertEqual(1, frappe.db.count("Inpatient Record Item", {"parent": ip_record.name}))
 
 
 def count_error_logs(inpatient_record):
