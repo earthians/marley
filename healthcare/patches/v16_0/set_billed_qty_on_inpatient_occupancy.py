@@ -1,133 +1,76 @@
 # Copyright (c) 2026, earthians Health Informatics Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-"""Bed rent now counts the billed qty of each stay. Work it out for open admissions from the
-bills they already have, so an admission billed before the upgrade is not billed twice.
-
-Rent rows billed before this patch carry no stay, only the rent item, so their qty is shared
-across the stays of that item in check-in order, each up to its own total, the rest to the last."""
+"""Bed rent now counts the billed qty of each stay. Work it out for every admission from the
+bills it already has, so a bill from before the upgrade is not billed twice, and cancelling it
+gives back only its own days."""
 
 import frappe
-from frappe.query_builder.functions import IfNull, Sum
-from frappe.utils import flt
 
-from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import (
-	get_billed_until,
-	get_qty_precision,
-	get_rent_unit_type,
-	get_unbilled_qty,
-	is_fully_billed,
+from healthcare.healthcare.doctype.inpatient_occupancy.legacy_rent import (
+	OPEN_STATUSES,
+	get_billable_stays,
+	get_rent_items,
+	set_billed_qty,
+	where_legacy_rent,
+)
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
+	add_billables_for_inpatient_record,
 )
 
 
 def execute():
-	for inpatient_record in frappe.get_all(
-		"Inpatient Record", {"status": ("in", ["Admitted", "Discharge Scheduled"])}, pluck="name"
-	):
-		set_billed_qty(inpatient_record)
+	for inpatient_record in frappe.get_all("Inpatient Record", fields=["name", "status"]):
+		if inpatient_record.status in OPEN_STATUSES:
+			set_billed_qty(inpatient_record.name)
+			delete_uninvoiced_legacy_rent_rows(inpatient_record.name)
+			# Write the rows for each stay now, so a bill raised before the daily job has them.
+			add_billables_for_inpatient_record(inpatient_record.name)
+		else:
+			set_closed_billed_qty(inpatient_record.name)
 
 
-def set_billed_qty(inpatient_record):
+def set_closed_billed_qty(inpatient_record):
+	"""The old flow closed a stay at discharge also when no bill had all its days, so a stay
+	marked invoiced stays invoiced."""
+	occupancy = frappe.qb.DocType("Inpatient Occupancy")
+	invoiced = (
+		frappe.qb.from_(occupancy)
+		.select(occupancy.name)
+		.where(
+			(occupancy.parent == inpatient_record)
+			& (occupancy.parenttype == "Inpatient Record")
+			& (occupancy.invoiced == 1)
+		)
+	).run(pluck=True)
+	set_billed_qty(inpatient_record)
+	if invoiced:
+		frappe.qb.update(occupancy).set(occupancy.invoiced, 1).where(occupancy.name.isin(invoiced)).run()
+
+
+def delete_uninvoiced_legacy_rent_rows(inpatient_record):
+	"""The daily billables job writes them again, one row for each stay. A row a draft invoice
+	bills stays, so the draft can still be submitted; its submit is checked against the stays."""
 	stays = get_billable_stays(inpatient_record)
 	if not stays:
 		return
 
-	billed_qty = get_invoiced_qty([occupancy.name for occupancy, unit_type in stays])
-	share_legacy_rent(inpatient_record, stays, billed_qty)
-	delete_uninvoiced_legacy_rent_rows(inpatient_record, get_rent_items(stays))
-	for occupancy, unit_type in stays:
-		save_billed_qty(occupancy, unit_type, flt(billed_qty[occupancy.name], get_qty_precision()))
-
-
-def get_billable_stays(inpatient_record):
-	occupancies = frappe.get_all(
-		"Inpatient Occupancy",
-		filters={"parent": inpatient_record, "parenttype": "Inpatient Record"},
-		fields=["name", "service_unit", "check_in", "check_out"],
-		order_by="check_in asc",
+	row = frappe.qb.DocType("Inpatient Record Item")
+	query = frappe.qb.from_(row).where(
+		(row.parent == inpatient_record) & (row.parenttype == "Inpatient Record") & (row.invoiced == 0)
 	)
-	stays = [(occupancy, get_rent_unit_type(occupancy)) for occupancy in occupancies]
-	return [(occupancy, unit_type) for occupancy, unit_type in stays if unit_type]
+	query = where_legacy_rent(row, query, get_rent_items(stays))
+	query.where(row.name.notin(get_draft_invoice_rows())).delete().run()
 
 
-def get_invoiced_qty(occupancy_names):
-	billed_qty = dict.fromkeys(occupancy_names, 0)
-	for occupancy, qty in invoice_lines(occupancy_names) + linked_rent_rows(occupancy_names):
-		billed_qty[occupancy] += flt(qty)
-	return billed_qty
-
-
-def invoice_lines(occupancy_names):
+def get_draft_invoice_rows():
 	item = frappe.qb.DocType("Sales Invoice Item")
 	return (
 		frappe.qb.from_(item)
-		.select(item.reference_dn, Sum(item.qty))
+		.select(item.reference_dn)
 		.where(
-			(item.reference_dt == "Inpatient Occupancy")
-			& item.reference_dn.isin(occupancy_names)
-			& (item.docstatus == 1)
+			(item.reference_dt == "Inpatient Record Item")
+			& (item.docstatus == 0)
+			& item.reference_dn.isnotnull()
 		)
-		.groupby(item.reference_dn)
-	).run()
-
-
-def linked_rent_rows(occupancy_names):
-	row = frappe.qb.DocType("Inpatient Record Item")
-	return (
-		frappe.qb.from_(row)
-		.select(row.inpatient_occupancy, Sum(row.quantity))
-		.where(row.inpatient_occupancy.isin(occupancy_names) & (row.invoiced == 1))
-		.groupby(row.inpatient_occupancy)
-	).run()
-
-
-def share_legacy_rent(inpatient_record, stays, billed_qty):
-	for item_code, qty in legacy_rent_rows(inpatient_record, get_rent_items(stays)):
-		item_stays = [(occupancy, unit_type) for occupancy, unit_type in stays if unit_type.item == item_code]
-		for occupancy, unit_type in item_stays[:-1]:
-			share = min(flt(qty), get_unbilled_qty(occupancy, unit_type, billed_qty[occupancy.name]))
-			billed_qty[occupancy.name] += share
-			qty = flt(qty) - share
-		billed_qty[item_stays[-1][0].name] += flt(qty)
-
-
-def get_rent_items(stays):
-	return list({unit_type.item for occupancy, unit_type in stays})
-
-
-def legacy_rent_query(inpatient_record, item_codes, invoiced):
-	row = frappe.qb.DocType("Inpatient Record Item")
-	return row, (
-		frappe.qb.from_(row).where(
-			(row.parent == inpatient_record)
-			& (row.parenttype == "Inpatient Record")
-			& row.item_code.isin(item_codes)
-			& (row.invoiced == invoiced)
-			& (IfNull(row.stock_entry, "") == "")
-			& (IfNull(row.inpatient_occupancy, "") == "")
-		)
-	)
-
-
-def legacy_rent_rows(inpatient_record, item_codes):
-	row, query = legacy_rent_query(inpatient_record, item_codes, invoiced=1)
-	return query.select(row.item_code, Sum(row.quantity)).groupby(row.item_code).run()
-
-
-def delete_uninvoiced_legacy_rent_rows(inpatient_record, item_codes):
-	"""The daily billables job writes them again, one row for each stay."""
-	_row, query = legacy_rent_query(inpatient_record, item_codes, invoiced=0)
-	query.delete().run()
-
-
-def save_billed_qty(occupancy, unit_type, billed_qty):
-	frappe.db.set_value(
-		"Inpatient Occupancy",
-		occupancy.name,
-		{
-			"billed_qty": billed_qty,
-			"billed_until": get_billed_until(occupancy, unit_type, billed_qty),
-			"invoiced": is_fully_billed(occupancy, unit_type, billed_qty),
-		},
-		update_modified=False,
 	)
