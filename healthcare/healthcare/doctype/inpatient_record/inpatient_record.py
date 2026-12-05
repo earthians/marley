@@ -27,12 +27,15 @@ from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
 from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import (
+	get_drafted_rows,
 	get_patient_qty,
 	get_rent_unit_type,
 	get_valid_coverage,
 	has_insured_rent_pending,
 	is_rent_pending,
+	is_rent_row_pending,
 )
+from healthcare.healthcare.doctype.inpatient_occupancy.legacy_rent import get_legacy_rows
 from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
 from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
 	make_insurance_coverage as generate_insurance_coverage,
@@ -150,8 +153,15 @@ class InpatientRecord(Document):
 		if service_unit:
 			transfer_patient(self, service_unit, check_in, txred)
 
+	def onload(self):
+		self.set_onload("automatic_billables", has_automatic_billables())
+
 	@frappe.whitelist()
 	def add_service_unit_rent_to_billable_items(self):
+		"""Rent rows exist only with automatic billables; otherwise the bill takes rent from the
+		stay itself."""
+		if not has_automatic_billables():
+			return
 		stays = self.get_billable_stays()
 		if not stays:
 			return
@@ -173,10 +183,8 @@ class InpatientRecord(Document):
 	def set_rent_row(self, occupancy, unit_type, item, rate):
 		"""One uninvoiced row for each stay, holding the rent not billed yet that insurance
 		does not pay. The insured days are billed from the stay itself."""
-		rows = self.get_uninvoiced_rent_rows(occupancy.name)
 		qty = get_patient_qty(occupancy, unit_type, get_valid_coverage(occupancy, self.company))
-		for extra_row in rows[1:] if qty else rows:
-			self.remove(extra_row)
+		rows = self.remove_rent_rows(self.get_uninvoiced_rent_rows(occupancy.name), keep=1 if qty else 0)
 		if not qty:
 			return
 
@@ -184,6 +192,18 @@ class InpatientRecord(Document):
 		row.uom = unit_type.uom
 		row.quantity = qty
 		row.rate = rate
+
+	def remove_rent_rows(self, rows, keep):
+		"""Remove the stay's rows past the first `keep`, but not one a saved invoice draft bills:
+		the draft would link a missing row. Returns the rows kept, drafted ones first."""
+		if len(rows) <= keep:
+			return rows
+		drafted = get_drafted_rows([row.name for row in rows])
+		rows = sorted(rows, key=lambda row: row.name not in drafted)
+		for row in rows[keep:]:
+			if row.name not in drafted:
+				self.remove(row)
+		return rows[:keep] + [row for row in rows[keep:] if row.name in drafted]
 
 	def get_uninvoiced_rent_rows(self, occupancy_name):
 		return [row for row in self.items if row.inpatient_occupancy == occupancy_name and not row.invoiced]
@@ -377,6 +397,7 @@ def check_out_inpatient(inpatient_record):
 def discharge_patient(inpatient_record):
 	validate_nursing_tasks(inpatient_record)
 
+	refresh_rent_rows(inpatient_record)
 	validate_inpatient_invoicing(inpatient_record)
 
 	validate_incomplete_service_requests(inpatient_record)
@@ -387,6 +408,17 @@ def discharge_patient(inpatient_record):
 
 	inpatient_record.save(ignore_permissions=True)
 	close_active_nursing_care_plans(inpatient_record)
+
+
+def refresh_rent_rows(inpatient_record):
+	"""The daily job skips a discharged record, so the rent rows must be current now, also
+	when a coverage changed or expired since the last run. A refused discharge rolls them
+	back, so Generate Billables writes them before the bill."""
+	inpatient_record.add_service_unit_rent_to_billable_items()
+
+
+def has_automatic_billables():
+	return frappe.db.get_single_value("Healthcare Settings", "automatically_generate_billable")
 
 
 def close_active_nursing_care_plans(inpatient_record):
@@ -454,16 +486,9 @@ def get_pending_invoices(inpatient_record):
 		pending_invoices["Inpatient Occupancy"] = ", ".join(unbilled_stays)
 
 	if automatic:
-		if inpatient_record.items:
-			service_unit_names = False
-			for item in inpatient_record.items:
-				if not item.invoiced:
-					if service_unit_names:
-						service_unit_names += ", " + item.item_code
-					else:
-						service_unit_names = item.item_code
-			if service_unit_names:
-				pending_invoices["Items"] = service_unit_names
+		pending_items = get_pending_items(inpatient_record)
+		if pending_items:
+			pending_invoices["Items"] = ", ".join(pending_items)
 
 	if not frappe.db.get_single_value("Healthcare Settings", "do_not_bill_inpatient_encounters"):
 		docs = ["Patient Appointment", "Patient Encounter", "Lab Test", "Clinical Procedure"]
@@ -476,6 +501,22 @@ def get_pending_invoices(inpatient_record):
 			pending_invoices = get_pending_doc(doc, doc_name_list, pending_invoices)
 
 	return pending_invoices
+
+
+def get_pending_items(inpatient_record):
+	"""An old rent row kept for its draft invoice is billed by that draft; the stay's own row
+	carries its days."""
+	uninvoiced = [item for item in inpatient_record.items if not item.invoiced]
+	legacy_rows = {row.name for row in get_legacy_rows([item.name for item in uninvoiced])}
+	return [
+		item.item_code
+		for item in uninvoiced
+		if item.name not in legacy_rows and is_item_pending(item, inpatient_record.company)
+	]
+
+
+def is_item_pending(item, company):
+	return not item.inpatient_occupancy or is_rent_row_pending(item, company)
 
 
 def get_pending_doc(doc, doc_name_list, pending_invoices):
