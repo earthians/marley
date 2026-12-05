@@ -24,6 +24,11 @@ from healthcare.healthcare.doctype.fee_validity.fee_validity import (
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import (
 	get_income_account,
 )
+from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import (
+	get_unbilled_qty,
+	record_occupancy_invoice,
+	validate_occupancy_invoice,
+)
 from healthcare.healthcare.doctype.lab_test.lab_test import create_multiple
 from healthcare.healthcare.doctype.observation.observation import new_observation
 from healthcare.healthcare.doctype.observation_template.observation_template import (
@@ -549,22 +554,16 @@ def get_inpatient_services_to_invoice(patient, company):
 						}
 					)
 				else:
-					hours_occupied = flt(
-						time_diff_in_hours(inpatient_occupancy.check_out, inpatient_occupancy.check_in)
-					)
-					qty = 0.5
-					if hours_occupied > 0:
-						qty = hours_occupied / (service_unit_type.no_of_hours or 1)
-					if qty < service_unit_type.minimum_billable_qty:
-						qty = service_unit_type.minimum_billable_qty
-					services_to_invoice.append(
-						{
-							"reference_type": "Inpatient Occupancy",
-							"reference_name": inpatient_occupancy.name,
-							"service": service_unit_type.item,
-							"qty": qty,
-						}
-					)
+					qty = get_unbilled_qty(inpatient_occupancy, service_unit_type)
+					if qty:
+						services_to_invoice.append(
+							{
+								"reference_type": "Inpatient Occupancy",
+								"reference_name": inpatient_occupancy.name,
+								"service": service_unit_type.item,
+								"qty": qty,
+							}
+						)
 
 		services_to_invoice += get_inpatient_record_items_to_invoice(patient, company, issued_stock_only=True)
 
@@ -1212,9 +1211,21 @@ def set_invoiced(item, method, ref_invoice=None):
 			frappe.db.set_value(item.reference_dt, item.reference_dn, "consumption_invoiced", invoiced)
 		else:
 			frappe.db.set_value(item.reference_dt, item.reference_dn, "invoiced", invoiced)
+	elif item.reference_dt == "Inpatient Occupancy":
+		record_occupancy_invoice(
+			item.reference_dn,
+			signed_qty(item, invoiced),
+			closes_occupancy=invoiced and bool(item.get("insurance_coverage")),
+		)
 	else:
 		if item.reference_dt not in ["Service Request", "Medication Request", "Patient"]:
 			frappe.db.set_value(item.reference_dt, item.reference_dn, "invoiced", invoiced)
+
+	if item.reference_dt == "Inpatient Record Item":
+		record_occupancy_invoice(
+			frappe.db.get_value("Inpatient Record Item", item.reference_dn, "inpatient_occupancy"),
+			signed_qty(item, invoiced),
+		)
 
 	if item.reference_dt == "Patient Appointment":
 		if frappe.db.get_value("Patient Appointment", item.reference_dn, "procedure_template"):
@@ -1249,6 +1260,11 @@ def set_invoiced(item, method, ref_invoice=None):
 			}
 
 
+def signed_qty(item, invoiced):
+	"""A cancelled Sales Invoice line takes its qty back."""
+	return flt(item.qty) if invoiced else -flt(item.qty)
+
+
 def validate_invoiced_on_submit(item):
 	is_invoiced = False
 	if (
@@ -1276,6 +1292,9 @@ def validate_invoiced_on_submit(item):
 
 	else:
 		is_invoiced = frappe.db.get_value(item.reference_dt, item.reference_dn, "invoiced")
+
+	if item.reference_dt == "Inpatient Occupancy" and not item.get("insurance_coverage"):
+		validate_occupancy_invoice(item.reference_dn, item.qty)
 	if is_invoiced:
 		frappe.throw(
 			_("The item referenced by {0} - {1} is already invoiced").format(
