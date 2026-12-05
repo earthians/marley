@@ -19,7 +19,16 @@ def get_occupancy(occupancy_name, for_update=False):
 	return frappe.db.get_value(
 		"Inpatient Occupancy",
 		occupancy_name,
-		["name", "parent", "service_unit", "check_in", "check_out", "billed_qty", "invoiced"],
+		[
+			"name",
+			"parent",
+			"service_unit",
+			"check_in",
+			"check_out",
+			"billed_qty",
+			"invoiced",
+			"insurance_coverage",
+		],
 		as_dict=True,
 		for_update=for_update,
 	)
@@ -55,16 +64,23 @@ def is_fully_billed(occupancy, unit_type, billed_qty):
 
 
 def is_rent_pending(occupancy):
-	"""An open bed is checked out by the discharge itself, so it only needs a bill so far."""
 	unit_type = None if occupancy.invoiced else get_rent_unit_type(occupancy)
 	if not unit_type:
 		return False
-	if occupancy.check_out:
-		return bool(get_unbilled_qty(occupancy, unit_type))
-	return not flt(occupancy.billed_qty)
+	unbilled_qty = get_unbilled_qty(occupancy, unit_type)
+	if is_within_discharge_allowance(occupancy, unbilled_qty):
+		return False
+	return bool(unbilled_qty) or not occupancy.check_out
 
 
-def get_valid_coverage(occupancy, company):
+def is_within_discharge_allowance(occupancy, unbilled_qty):
+	"""An open bed is checked out by the discharge itself, and its discharge bill is raised a
+	little before it, so up to one billing unit may stay unbilled. An older interim bill does
+	not count as the discharge bill."""
+	return not occupancy.check_out and bool(flt(occupancy.billed_qty)) and unbilled_qty <= 1
+
+
+def get_valid_coverage(occupancy, company, for_update=False):
 	"""The stay's insurance approval, while it can still be billed."""
 	if not occupancy.insurance_coverage:
 		return None
@@ -86,6 +102,7 @@ def get_valid_coverage(occupancy, company):
 			"insurance_payor",
 		],
 		as_dict=True,
+		for_update=for_update,
 	)
 	if (
 		coverage
@@ -97,26 +114,80 @@ def get_valid_coverage(occupancy, company):
 	return None
 
 
-def get_covered_qty(occupancy, unit_type, coverage):
+def get_covered_qty(occupancy, unit_type, coverage, billed_qty=None):
 	if not coverage:
 		return 0
 	approved_qty = max(flt(coverage.qty) - flt(coverage.qty_invoiced), 0)
-	return flt(min(approved_qty, get_unbilled_qty(occupancy, unit_type)), get_qty_precision())
+	unbilled_qty = get_unbilled_qty(occupancy, unit_type, billed_qty)
+	return flt(min(approved_qty, unbilled_qty), get_qty_precision())
 
 
 def has_insured_rent_pending(occupancy, company):
 	"""With automatic billables the patient's days wait as rent rows, so only the insured
-	days wait on the stay itself."""
+	days wait on the stay itself, with the same discharge allowance."""
 	unit_type = None if occupancy.invoiced else get_rent_unit_type(occupancy)
 	if not unit_type:
 		return False
-	return bool(get_covered_qty(occupancy, unit_type, get_valid_coverage(occupancy, company)))
+	if not get_covered_qty(occupancy, unit_type, get_valid_coverage(occupancy, company)):
+		return False
+	return not is_within_discharge_allowance(occupancy, get_unbilled_qty(occupancy, unit_type))
 
 
-def get_patient_qty(occupancy, unit_type, coverage):
+def get_patient_qty(occupancy, unit_type, coverage, billed_qty=None):
 	"""Days above the insurance approval are the patient's, at the normal rate."""
-	covered_qty = get_covered_qty(occupancy, unit_type, coverage)
-	return flt(get_unbilled_qty(occupancy, unit_type) - covered_qty, get_qty_precision())
+	covered_qty = get_covered_qty(occupancy, unit_type, coverage, billed_qty)
+	unbilled_qty = get_unbilled_qty(occupancy, unit_type, billed_qty)
+	return flt(unbilled_qty - covered_qty, get_qty_precision())
+
+
+def get_rent_row_qty(row, company):
+	occupancy, unit_type = get_row_stay(row)
+	if not unit_type:
+		return flt(row.quantity)
+	return get_stay_row_qty(row, occupancy, unit_type, company)
+
+
+def is_rent_row_pending(row, company):
+	"""A row written at discharge for the minutes since the discharge bill gets the same
+	allowance as the stay; days a coverage no longer pays still wait."""
+	occupancy, unit_type = get_row_stay(row)
+	if not unit_type:
+		return bool(flt(row.quantity))
+	if not get_stay_row_qty(row, occupancy, unit_type, company):
+		return False
+	return not is_within_discharge_allowance(occupancy, get_unbilled_qty(occupancy, unit_type))
+
+
+def get_row_stay(row):
+	occupancy = get_occupancy(row.inpatient_occupancy)
+	return occupancy, get_rent_unit_type(occupancy) if occupancy else None
+
+
+def get_stay_row_qty(row, occupancy, unit_type, company):
+	"""A row written before the insurance approved days still holds them, so it bills only the
+	days left to the patient. Discharge closes the stay, and its row then bills nothing."""
+	if occupancy.invoiced:
+		return 0
+	patient_qty = get_patient_qty(occupancy, unit_type, get_valid_coverage(occupancy, company))
+	return min(flt(row.quantity), patient_qty)
+
+
+def get_drafted_rows(row_names):
+	"""The Inpatient Record Items among these that a saved Sales Invoice draft bills."""
+	if not row_names:
+		return set()
+	item = frappe.qb.DocType("Sales Invoice Item")
+	return set(
+		(
+			frappe.qb.from_(item)
+			.select(item.reference_dn)
+			.where(
+				(item.reference_dt == "Inpatient Record Item")
+				& item.reference_dn.isin(row_names)
+				& (item.docstatus == 0)
+			)
+		).run(pluck=True)
+	)
 
 
 def get_coverage_rent_line(occupancy, unit_type, coverage):
@@ -189,25 +260,44 @@ def record_occupancy_invoice(occupancy_name, qty):
 	touch_inpatient_record(occupancy.parent)
 
 
-def validate_occupancy_invoice(occupancy_name, qty):
+def validate_occupancy_invoice(occupancy_name, qty, patient_qty):
 	"""Two bills drafted for the same stay must not both charge the same days, also when one
-	was drafted before the billables setting changed. The row lock holds a second submit until
-	the first has added its qty."""
-	if not occupancy_name:
-		return
-
+	was drafted before the billables setting changed or before the insurance approved days.
+	Insurance pays only the days it approved and has not paid yet. The row locks hold a second
+	submit until the first has added its qty."""
 	occupancy = get_occupancy(occupancy_name, for_update=True)
 	unit_type = get_rent_unit_type(occupancy) if occupancy else None
 	if not unit_type:
 		return
 
-	unbilled_qty = get_unbilled_qty(occupancy, unit_type)
-	if flt(qty, get_qty_precision()) > unbilled_qty:
+	throw_if_over(occupancy_name, qty, get_unbilled_qty(occupancy, unit_type))
+	company = frappe.db.get_value("Inpatient Record", occupancy.parent, "company")
+	coverage = get_valid_coverage(occupancy, company, for_update=True)
+	throw_if_over(occupancy_name, patient_qty, get_patient_qty(occupancy, unit_type, coverage))
+	throw_if_over_coverage(
+		occupancy_name, flt(qty) - flt(patient_qty), get_covered_qty(occupancy, unit_type, coverage)
+	)
+
+
+def throw_if_over(occupancy_name, qty, allowed_qty):
+	qty = flt(qty, get_qty_precision())
+	if qty > allowed_qty:
 		frappe.throw(
 			_("Inpatient Occupancy {0} has {1} left to bill, but the invoice bills {2}").format(
-				occupancy_name, unbilled_qty, flt(qty, get_qty_precision())
+				occupancy_name, allowed_qty, qty
 			),
 			title=_("Bed Rent Already Billed"),
+		)
+
+
+def throw_if_over_coverage(occupancy_name, insured_qty, covered_qty):
+	insured_qty = flt(insured_qty, get_qty_precision())
+	if insured_qty > covered_qty:
+		frappe.throw(
+			_(
+				"Inpatient Occupancy {0} has {1} left that insurance approved, but the invoice bills {2} to insurance"
+			).format(occupancy_name, covered_qty, insured_qty),
+			title=_("Bed Rent Not Approved"),
 		)
 
 
