@@ -886,6 +886,13 @@ class BootStrapTestData:
 				"customer_group": "Individual",
 				"allergies": "Latex",
 			},
+			{
+				"doctype": "Patient",
+				"name": "_Test Bed Rent Patient",
+				"first_name": "_Test Bed Rent Patient",
+				"sex": "Female",
+				"customer_group": "Individual",
+			},
 		]
 		self.make_records(["name"], records)
 
