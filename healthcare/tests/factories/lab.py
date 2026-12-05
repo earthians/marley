@@ -281,11 +281,11 @@ def new_observation(template, **fields):
 	return observation
 
 
-def service_request_for(template, unit_type):
+def service_request_for(template, unit_type, patient="_Test Patient"):
 	request = frappe.get_doc(
 		{
 			"doctype": "Service Request",
-			"patient": "_Test Patient",
+			"patient": patient,
 			"company": "_Test Company",
 			"practitioner": "_Test Healthcare Practitioner 2",
 			"order_date": nowdate(),
