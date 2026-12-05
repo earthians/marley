@@ -104,8 +104,12 @@ def record_occupancy_invoice(occupancy_name, qty, closes_occupancy=False):
 
 
 def validate_occupancy_invoice(occupancy_name, qty):
-	"""Two bills drafted from the same pull must not both charge the same days. The row lock
-	holds a second submit until the first has added its qty."""
+	"""Two bills drafted for the same stay must not both charge the same days, also when one
+	was drafted before the billables setting changed. The row lock holds a second submit until
+	the first has added its qty."""
+	if not occupancy_name:
+		return
+
 	occupancy = get_occupancy(occupancy_name, for_update=True)
 	unit_type = get_rent_unit_type(occupancy) if occupancy else None
 	if not unit_type:
