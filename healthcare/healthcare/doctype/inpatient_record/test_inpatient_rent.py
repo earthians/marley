@@ -132,6 +132,34 @@ class TestInpatientRent(HealthcareTestSuite):
 		)
 		self.assertEqual(1, frappe.db.count("Inpatient Record Item", {"parent": record.name}))
 
+	def test_turning_billables_off_does_not_bill_written_rent_again(self):
+		self.bill_rent_by_push()
+		with freeze_time("2026-11-12 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			rent_row = write_rent_rows(record)[0]
+			self.bill_rent_by_pull()
+			invoice("Inpatient Record Item", rent_row.name, 2)
+			self.assertEqual([], rent_to_bill(record))
+
+	def test_a_rent_row_written_before_billables_were_off_cannot_bill_the_stay_again(self):
+		self.bill_rent_by_push()
+		with freeze_time("2026-11-12 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			rent_row = write_rent_rows(record)[0]
+			self.bill_rent_by_pull()
+			invoice("Inpatient Occupancy", record.inpatient_occupancies[0].name, 2)
+			self.assertRaises(frappe.ValidationError, invoice, "Inpatient Record Item", rent_row.name, 2)
+
+	def test_turning_billables_on_writes_only_rent_not_billed(self):
+		self.bill_rent_by_pull()
+		with freeze_time("2026-11-11 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			invoice("Inpatient Occupancy", record.inpatient_occupancies[0].name, 1)
+
+		with freeze_time("2026-11-12 08:00:00"):
+			self.bill_rent_by_push()
+			self.assertEqual([1], uninvoiced_qty(write_rent_rows(record)))
+
 	def bill_rent_by_pull(self):
 		self.set_automatic_billables(0)
 
