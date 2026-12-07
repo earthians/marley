@@ -71,49 +71,69 @@ class MedicationSchedule:
 	# ---- inpatient order sheet ----
 
 	def from_inpatient_orders(self):
-		orders = frappe.get_all(
-			"Inpatient Medication Order",
-			filters={"patient": self.patient, "docstatus": 1},
-			fields=["name", "inpatient_record", "practitioner", "company"],
-		)
-		return [dose for order in orders if self.on_the_ward(order) for dose in self.doses_on(order)]
+		doses = (self.as_dose(entry) for entry in self.entries_on_the_ward())
+		return [dose for dose in doses if self.in_window(dose["scheduled_time"])]
 
-	def on_the_ward(self, order):
-		"""Doses are given at the bedside, so the admission has to be open."""
-		status = frappe.db.get_value("Inpatient Record", order.inpatient_record, "status")
-		return bool(status) and status not in CLOSED_ADMISSION_STATUSES
-
-	def doses_on(self, order):
-		entries = frappe.get_all(
-			"Inpatient Medication Order Entry",
-			# Inpatient Medication Entry sets the status when it moves the stock;
-			# a drug that has not reached the ward cannot be administered.
-			filters={"parent": order.name, "status": ["in", ["Transferred", "Completed"]]},
-			fields=["name", "drug", "drug_name", "dosage", "dosage_form", "date", "time"],
-		)
-
-		doses = []
-		for entry in entries:
-			scheduled_time = get_datetime(f"{entry.date} {entry.time}")
-			if not self.in_window(scheduled_time):
-				continue
-
-			doses.append(
-				{
-					"drug_code": entry.drug,
-					"drug_name": entry.drug_name,
-					"dosage": entry.dosage,
-					"dosage_form": entry.dosage_form,
-					"scheduled_time": scheduled_time,
-					"order_doctype": "Inpatient Medication Order",
-					"order_name": order.name,
-					"order_entry": entry.name,
-					"inpatient_record": order.inpatient_record,
-					"practitioner": order.practitioner,
-					"company": order.company,
-				}
+	def entries_on_the_ward(self):
+		"""Doses are given at the bedside, so the admission has to be open.
+		Inpatient Medication Entry sets the entry status when it moves the
+		stock; a drug that has not reached the ward cannot be administered.
+		The date range only narrows the read: in_window decides to the minute."""
+		order = frappe.qb.DocType("Inpatient Medication Order")
+		entry = frappe.qb.DocType("Inpatient Medication Order Entry")
+		query = (
+			orders_on_the_ward(order)
+			.join(entry)
+			.on((entry.parent == order.name) & (entry.parenttype == "Inpatient Medication Order"))
+			.select(
+				entry.name,
+				entry.drug,
+				entry.drug_name,
+				entry.dosage,
+				entry.dosage_form,
+				entry.date,
+				entry.time,
+				order.name.as_("order_name"),
+				order.inpatient_record,
+				order.practitioner,
+				order.company,
 			)
-		return doses
+			.where(
+				(order.patient == self.patient)
+				& entry.status.isin(["Transferred", "Completed"])
+				& (entry.date <= self.until.date())
+			)
+		)
+		if self.since:
+			query = query.where(entry.date >= self.since.date())
+
+		return query.orderby(order.name).orderby(entry.idx).run(as_dict=True)
+
+	def as_dose(self, entry):
+		return {
+			"drug_code": entry.drug,
+			"drug_name": entry.drug_name,
+			"dosage": entry.dosage,
+			"dosage_form": entry.dosage_form,
+			"scheduled_time": get_datetime(f"{entry.date} {entry.time}"),
+			"order_doctype": "Inpatient Medication Order",
+			"order_name": entry.order_name,
+			"order_entry": entry.name,
+			"inpatient_record": entry.inpatient_record,
+			"practitioner": entry.practitioner,
+			"company": entry.company,
+		}
+
+
+def orders_on_the_ward(order):
+	"""Submitted medication orders whose admission is still open."""
+	admission = frappe.qb.DocType("Inpatient Record")
+	return (
+		frappe.qb.from_(order)
+		.join(admission)
+		.on(admission.name == order.inpatient_record)
+		.where((order.docstatus == 1) & admission.status.notin(CLOSED_ADMISSION_STATUSES))
+	)
 
 
 class MedicationScheduler:
@@ -130,7 +150,18 @@ class MedicationScheduler:
 		until = until or add_to_date(now_datetime(), minutes=self.settings.lead_time_minutes)
 		since = add_to_date(now_datetime(), hours=-BACKFILL_HOURS)
 		doses = MedicationSchedule(self.patient, until, since).due()
+		self.recorded_keys = self.keys_already_recorded(doses)
 		return [name for name in (self.record_dose(dose) for dose in doses) if name]
+
+	def keys_already_recorded(self, doses):
+		"""One read for the whole round, rather than one per dose."""
+		keys = [self.dose_key(dose) for dose in doses]
+		if not keys:
+			return set()
+
+		return set(
+			frappe.get_all("Medication Administration", filters={"dose_key": ["in", keys]}, pluck="dose_key")
+		)
 
 	def record_dose(self, dose):
 		"""The unique dose key means a dose described by two orders lands once,
@@ -149,10 +180,11 @@ class MedicationScheduler:
 			frappe.db.rollback(save_point="dose")
 			return None
 
+		self.recorded_keys.add(administration.dose_key)
 		return administration.name
 
 	def already_recorded(self, dose):
-		return frappe.db.exists("Medication Administration", {"dose_key": self.dose_key(dose)})
+		return self.dose_key(dose) in self.recorded_keys
 
 	def dose_key(self, dose):
 		return f"{self.patient}::{dose['drug_code']}::{dose['scheduled_time']}"
@@ -193,7 +225,10 @@ def schedule_patient_medications(patient: str) -> list[str]:
 
 
 def patients_with_open_orders():
-	return list(set(frappe.get_all("Inpatient Medication Order", filters={"docstatus": 1}, pluck="patient")))
+	"""Only patients still on a ward: a discharged patient's orders stay
+	submitted for ever, and must not cost the scheduler a read every minute."""
+	order = frappe.qb.DocType("Inpatient Medication Order")
+	return orders_on_the_ward(order).select(order.patient).distinct().run(pluck=True)
 
 
 def doses_on_the_round(patient, hours=ROUND_WINDOW_HOURS, statuses=None, limit=None):
