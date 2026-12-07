@@ -422,6 +422,12 @@ frappe.ui.form.on("Patient Appointment", {
 
 	appointment_type: function (frm) {
 		if (frm.doc.appointment_type) {
+			frappe.db.get_value(
+				"Appointment Type",
+				frm.doc.appointment_type,
+				"default_duration",
+				r => frm.set_value("duration", r.default_duration),
+			);
 			if (
 				frm.doc.appointment_for &&
 				frm.doc[frappe.scrub(frm.doc.appointment_for)]
