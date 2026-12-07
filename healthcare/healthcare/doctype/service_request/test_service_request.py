@@ -18,6 +18,7 @@ from healthcare.tests.factories.encounters import (
 	create_lab_test,
 	create_therapy_plan,
 )
+from healthcare.tests.factories.lab import create_observation_template
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -151,6 +152,31 @@ class TestServiceRequest(HealthcareTestSuite):
 		self.assertEqual(
 			frappe.db.get_value("Observation", observation, "healthcare_practitioner"), practitioner
 		)
+
+	def test_make_observation_adds_each_sample_test_to_the_open_sample_collection(self):
+		first = create_observation_template("Grouped Sample A", sample_required=True)
+		second = create_observation_template("Grouped Sample B", sample_required=True)
+		encounter = create_encounter_with_order(
+			"_Test Patient", "_Test Healthcare Practitioner 2", "lab_test_prescription", first, obs=True
+		)
+		encounter.append("lab_test_prescription", {"observation_template": second.name})
+		encounter.save()
+		encounter.submit()
+		requests = frappe.get_all(
+			"Service Request", filters={"order_group": encounter.name}, pluck="name", order_by="creation asc"
+		)
+		self.assertEqual(len(requests), 2)
+
+		collection, doctype = make_observation(requests[0])[:2]
+		again = make_observation(requests[1])
+
+		self.assertEqual((doctype, again[1]), ("Sample Collection", "Sample Collection"))
+		self.assertEqual(again[0], collection)
+		self.assertEqual(
+			sorted(frappe.get_all("Observation Sample Collection", {"parent": collection}, pluck="service_request")),
+			sorted(requests),
+		)
+		self.assertEqual(frappe.db.count("Diagnostic Report", {"docname": encounter.name}), 1)
 
 	def test_patient_referral(self):
 		patient = "_Test Patient"
