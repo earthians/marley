@@ -133,6 +133,32 @@ class TestMedicationScheduling(HealthcareTestSuite):
 
 		self.assertEqual(self.build(), [])
 
+	def test_the_scheduler_only_visits_patients_on_a_ward(self):
+		"""A discharged patient's orders stay submitted, but cost no read."""
+		from healthcare.healthcare.api.medication import patients_with_open_orders
+
+		order = self.make_inpatient_order()
+		self.assertIn(self.patient, patients_with_open_orders())
+
+		frappe.db.set_value("Inpatient Record", order.inpatient_record, "status", "Discharged")
+
+		self.assertNotIn(self.patient, patients_with_open_orders())
+
+	def test_a_dose_on_two_orders_is_created_once_in_one_run(self):
+		first = self.make_inpatient_order()
+		self.make_inpatient_order()
+
+		created = self.build()
+
+		self.assertEqual(
+			frappe.db.count("Medication Administration", {"patient": self.patient}), len(created)
+		)
+		self.assertTrue(created)
+		self.assertEqual(
+			set(frappe.get_all("Medication Administration", {"name": ["in", created]}, pluck="order_name")),
+			{first.name},
+		)
+
 	def test_an_admission_still_open_is_scheduled(self):
 		"""Anything short of discharged means the patient is on a ward."""
 		order = self.make_inpatient_order()
