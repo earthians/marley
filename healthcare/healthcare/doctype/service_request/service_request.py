@@ -490,21 +490,11 @@ def check_observation_sample_exist(service_request):
 	if name_ref_in_child:
 		return name_ref_in_child, "Sample Collection"
 	else:
-		diagnostic_report = frappe.db.exists(
-			"Diagnostic Report",
-			{
-				"docname": service_request.order_group,
-				"docstatus": ["!=", 2],
-			},
-		)
-		if diagnostic_report:
-			return diagnostic_report, "Diagnostic Report"
-
 		exist_observation = frappe.db.exists(
 			"Observation",
 			{
 				"service_request": service_request.name,
-				"parent_observation": None,
+				"parent_observation": "",
 				"docstatus": ["!=", 2],
 			},
 		)
