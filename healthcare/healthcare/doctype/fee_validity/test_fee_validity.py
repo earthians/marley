@@ -295,6 +295,17 @@ class TestFeeValidity(HealthcareTestSuite):
 		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "status"), "Expired")
 		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "reference_dn"), encounter.name)
 
+	def test_daily_job_leaves_a_validity_still_in_date_alone(self):
+		patient, practitioner = self.enable_free_follow_ups()
+		create_encounter(patient, practitioner, submit=True)
+		fee_validity = self.get_fee_validity(patient, practitioner)
+		modified = frappe.db.get_value("Fee Validity", fee_validity, "modified")
+
+		update_validity_status()
+
+		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "status"), "Active")
+		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "modified"), modified)
+
 	def test_create_fee_validity_skipped_when_one_is_active(self):
 		patient, practitioner = self.enable_free_follow_ups()
 		encounter = create_encounter(patient, practitioner, submit=True)
