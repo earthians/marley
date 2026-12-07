@@ -154,8 +154,8 @@ class TestServiceRequest(HealthcareTestSuite):
 		)
 
 	def test_make_observation_adds_each_sample_test_to_the_open_sample_collection(self):
-		first = create_observation_template("Grouped Sample A", sample_required=True)
-		second = create_observation_template("Grouped Sample B", sample_required=True)
+		first = create_observation_template("Grouped Sample", "GS1", sample_required=True)
+		second = create_observation_template("Grouped Sample", "GS2", sample_required=True)
 		encounter = create_encounter_with_order(
 			"_Test Patient", "_Test Healthcare Practitioner 2", "lab_test_prescription", first, obs=True
 		)
