@@ -179,6 +179,16 @@ class TestTherapyPlan(HealthcareTestSuite):
 		session.cancel()
 		self.assertEqual(frappe.db.get_value("Patient Appointment", appointment.name, "status"), "Open")
 
+	def test_patient_age_from_therapy_plan(self):
+		plan = create_therapy_plan()
+		frappe.db.set_value("Patient", plan.patient, "dob", "2000-01-01")
+		expected_age = frappe.get_doc("Patient", plan.patient).get_age()
+		self.assertTrue(expected_age)
+
+		session = make_therapy_session(plan.patient, "Basic Rehab", plan.company, plan.name)
+
+		self.assertEqual(session.get("patient_age"), expected_age)
+
 	def test_practitioner_from_service_request(self):
 		patient = "_Test Patient"
 		practitioner = "_Test Healthcare Practitioner 2"
