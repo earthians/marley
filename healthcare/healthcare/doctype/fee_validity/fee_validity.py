@@ -456,10 +456,15 @@ def query_fee_validity(reference_dn, date, ignore_status=False, reference_dt="Pa
 
 
 def update_validity_status():
-	# update the status of fee validity daily
-	validities = frappe.db.get_all("Fee Validity", {"status": ["not in", ["Expired", "Cancelled"]]})
+	"""Only expiry depends on the date. Active and Completed follow the visit
+	count, which changes only through a save, so validate keeps them right."""
+	validities = frappe.get_all(
+		"Fee Validity",
+		filters={"status": ["in", ["Active", "Completed"]], "valid_till": ["<", getdate()]},
+		pluck="name",
+	)
 
 	for fee_validity in validities:
-		fee_validity_doc = frappe.get_doc("Fee Validity", fee_validity.name)
+		fee_validity_doc = frappe.get_doc("Fee Validity", fee_validity)
 		fee_validity_doc.update_status()
 		fee_validity_doc.save()
