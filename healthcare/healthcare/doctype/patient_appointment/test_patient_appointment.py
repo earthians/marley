@@ -5,7 +5,8 @@
 import datetime
 
 import frappe
-from frappe.utils import add_days, flt, get_time, getdate, now_datetime, nowdate, nowtime
+from frappe.tests.classes.context_managers import freeze_time
+from frappe.utils import add_days, add_to_date, flt, get_time, getdate, now_datetime, nowdate, nowtime
 
 from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
 
@@ -16,6 +17,7 @@ from healthcare.healthcare.doctype.patient_appointment.patient_appointment impor
 	get_availability_data,
 	invoice_appointment,
 	make_encounter,
+	update_appointment_status,
 	update_status,
 )
 from healthcare.healthcare.doctype.service_request.service_request import make_clinical_procedure
@@ -25,7 +27,7 @@ from healthcare.healthcare.utils import (
 	get_encounters_to_invoice,
 )
 from healthcare.tests.factories.encounters import create_encounter, create_encounter_from_appointment
-from healthcare.tests.utils import HealthcareTestSuite
+from healthcare.tests.utils import TEST_TIME, HealthcareTestSuite
 
 
 class TestPatientAppointment(HealthcareTestSuite):
@@ -80,6 +82,58 @@ class TestPatientAppointment(HealthcareTestSuite):
 		self.assertEqual(frappe.db.get_value("Patient Appointment", appointment.name, "status"), "Closed")
 		encounter.cancel()
 		self.assertEqual(frappe.db.get_value("Patient Appointment", appointment.name, "status"), "Open")
+
+	def appointment_on(self, days_from_today, status, hour):
+		"""An appointment moved to a day and status, as the days pass for it.
+		Each gets its own hour, so they do not overlap when booked. The duration
+		is the appointment type's, as a save fetches it again from there."""
+		frappe.db.set_single_value("Healthcare Settings", "show_payment_popup", 0)
+		appointment = create_appointment(
+			self.patient,
+			self.practitioner,
+			nowdate(),
+			appointment_time=f"{hour:02d}:00:00",
+			duration=frappe.db.get_value("Appointment Type", "_Test Appointment Type", "default_duration"),
+		)
+		frappe.db.set_value(
+			"Patient Appointment",
+			appointment.name,
+			{"appointment_date": add_days(nowdate(), days_from_today), "status": status},
+		)
+		return appointment.name
+
+	def test_daily_status_job_moves_waiting_appointments_on(self):
+		with freeze_time(TEST_TIME):
+			missed = self.appointment_on(-1, "Scheduled", 9)
+			due_today = self.appointment_on(0, "Scheduled", 10)
+			ahead = self.appointment_on(3, "Open", 11)
+			without_status = self.appointment_on(-1, None, 12)
+
+			update_appointment_status()
+
+		self.assertEqual(frappe.db.get_value("Patient Appointment", missed, "status"), "No Show")
+		self.assertEqual(frappe.db.get_value("Patient Appointment", due_today, "status"), "Open")
+		self.assertEqual(frappe.db.get_value("Patient Appointment", ahead, "status"), "Scheduled")
+		self.assertEqual(frappe.db.get_value("Patient Appointment", without_status, "status"), "No Show")
+
+	def test_daily_status_job_leaves_final_and_current_appointments_alone(self):
+		with freeze_time(TEST_TIME):
+			untouched = [
+				self.appointment_on(-1, "Checked Out", 9),
+				self.appointment_on(-1, "No Show", 10),
+				self.appointment_on(0, "Open", 11),
+				self.appointment_on(3, "Scheduled", 12),
+			]
+			modified = {
+				name: frappe.db.get_value("Patient Appointment", name, "modified") for name in untouched
+			}
+
+		# later the same day, so a save would show in modified
+		with freeze_time(add_to_date(TEST_TIME, hours=1)):
+			update_appointment_status()
+
+		for name in untouched:
+			self.assertEqual(frappe.db.get_value("Patient Appointment", name, "modified"), modified[name])
 
 	def test_check_in_appointment(self):
 		frappe.db.set_single_value("Healthcare Settings", "show_payment_popup", 0)
