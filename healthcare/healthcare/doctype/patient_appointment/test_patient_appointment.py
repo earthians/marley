@@ -83,17 +83,23 @@ class TestPatientAppointment(HealthcareTestSuite):
 		encounter.cancel()
 		self.assertEqual(frappe.db.get_value("Patient Appointment", appointment.name, "status"), "Open")
 
+	def test_an_appointment_saves_after_its_type_default_duration_changes(self):
+		booked = frappe.db.get_value("Appointment Type", "_Test Appointment Type", "default_duration")
+		appointment = create_appointment(self.patient, self.practitioner, nowdate(), duration=booked)
+		frappe.db.set_value("Appointment Type", "_Test Appointment Type", "default_duration", 45)
+
+		appointment = frappe.get_doc("Patient Appointment", appointment.name)
+		appointment.notes = "Moved to the front desk queue"
+		appointment.save()
+
+		self.assertEqual(appointment.duration, booked)
+
 	def appointment_on(self, days_from_today, status, hour):
 		"""An appointment moved to a day and status, as the days pass for it.
-		Each gets its own hour, so they do not overlap when booked. The duration
-		is the appointment type's, as a save fetches it again from there."""
+		Each gets its own hour, so they do not overlap when booked."""
 		frappe.db.set_single_value("Healthcare Settings", "show_payment_popup", 0)
 		appointment = create_appointment(
-			self.patient,
-			self.practitioner,
-			nowdate(),
-			appointment_time=f"{hour:02d}:00:00",
-			duration=frappe.db.get_value("Appointment Type", "_Test Appointment Type", "default_duration"),
+			self.patient, self.practitioner, nowdate(), appointment_time=f"{hour:02d}:00:00"
 		)
 		frappe.db.set_value(
 			"Patient Appointment",
