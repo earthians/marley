@@ -13,6 +13,7 @@
   "patient_name",
   "inpatient_record",
   "inpatient_status",
+  "emergency_record",
   "patient_age",
   "gender",
   "column_break_5",
@@ -39,8 +40,7 @@
   "more_information_section",
   "service_request",
   "invoiced",
-  "amended_from",
-  "emergency_record"
+  "amended_from"
  ],
  "fields": [
   {
