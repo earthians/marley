@@ -39,6 +39,7 @@ class BootStrapTestData:
 		self.make_exercise_types()
 		self.make_therapy_types()
 		self.make_therapy_plan_templates()
+		self.make_therapy_package_prices()
 		self.make_medication_classes()
 		self.make_medications()
 		self.make_treatment_plan_templates()
@@ -244,6 +245,52 @@ class BootStrapTestData:
 			},
 		]
 		self.make_records(["plan_name"], records)
+
+	def make_therapy_package_prices(self):
+		price_lists = [
+			{
+				"doctype": "Price List",
+				"price_list_name": "_Test Therapy Package Prices",
+				"currency": "INR",
+				"selling": 1,
+			},
+			{
+				"doctype": "Price List",
+				"price_list_name": "_Test Therapy Package Prices 2",
+				"currency": "INR",
+				"selling": 1,
+			},
+		]
+		self.make_records(["price_list_name"], price_lists)
+		item_prices = [
+			{
+				"doctype": "Item Price",
+				"item_code": "Complete Rehab",
+				"price_list": "_Test Therapy Package Prices",
+				"price_list_rate": 7500,
+			},
+			{
+				"doctype": "Item Price",
+				"item_code": "Complete Rehab",
+				"price_list": "_Test Therapy Package Prices 2",
+				"price_list_rate": 8500,
+			},
+		]
+		self.make_records(["item_code", "price_list"], item_prices)
+		pricing_rules = [
+			{
+				"doctype": "Pricing Rule",
+				"name": "_Test Therapy Package Discount",
+				"title": "_Test Therapy Package Discount",
+				"apply_on": "Item Code",
+				"items": [{"item_code": "Complete Rehab"}],
+				"selling": 1,
+				"for_price_list": "_Test Therapy Package Prices 2",
+				"rate_or_discount": "Discount Percentage",
+				"discount_percentage": 10,
+			},
+		]
+		self.make_records(["title"], pricing_rules)
 
 	def make_therapy_types(self):
 		records = [
