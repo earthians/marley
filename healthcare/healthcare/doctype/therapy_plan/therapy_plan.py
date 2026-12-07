@@ -117,6 +117,7 @@ def make_therapy_session(
 	therapy_session.inpatient_record, therapy_session.inpatient_status = frappe.db.get_value(
 		"Patient", patient, ["inpatient_record", "inpatient_status"]
 	)
+	therapy_session.patient_age = frappe.get_cached_doc("Patient", patient).get_age()
 	therapy_session.practitioner = practitioner
 	therapy_session.department = (
 		frappe.get_cached_value("Healthcare Practitioner", practitioner, "department") if practitioner else ""
