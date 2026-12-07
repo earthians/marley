@@ -173,7 +173,11 @@ class TestServiceRequest(HealthcareTestSuite):
 		self.assertEqual((doctype, again[1]), ("Sample Collection", "Sample Collection"))
 		self.assertEqual(again[0], collection)
 		self.assertEqual(
-			sorted(frappe.get_all("Observation Sample Collection", {"parent": collection}, pluck="service_request")),
+			sorted(
+				frappe.get_all(
+					"Observation Sample Collection", {"parent": collection}, pluck="service_request"
+				)
+			),
 			sorted(requests),
 		)
 		self.assertEqual(frappe.db.count("Diagnostic Report", {"docname": encounter.name}), 1)
