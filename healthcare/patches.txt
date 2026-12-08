@@ -48,3 +48,4 @@ healthcare.patches.v16_0.colour_ed_arrivals_by_triage_level
 healthcare.patches.v16_0.land_healthcare_users_on_healthcare
 healthcare.patches.v16_0.create_procedure_safety_questions
 healthcare.patches.v16_0.set_billed_qty_on_inpatient_occupancy
+healthcare.patches.v16_0.set_used_up_fee_validity_completed
