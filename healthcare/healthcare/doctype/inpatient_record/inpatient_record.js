@@ -857,11 +857,9 @@ let has_automatic_billables = function (frm) {
 };
 
 let add_generate_billables_button = function (frm) {
-	if (has_automatic_billables(frm)) {
-		frm.add_custom_button(__("Generate Billables"), function () {
-			generate_billables(frm);
-		});
-	}
+	frm.add_custom_button(__("Generate Billables"), function () {
+		generate_billables(frm);
+	}).prop("disabled", !has_automatic_billables(frm));
 };
 
 var generate_billables = function (frm) {
