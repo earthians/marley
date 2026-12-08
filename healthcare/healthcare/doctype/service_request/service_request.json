@@ -125,7 +125,8 @@
    "fieldname": "order_group",
    "fieldtype": "Dynamic Link",
    "label": "Order Group",
-   "options": "source_doc"
+   "options": "source_doc",
+   "search_index": 1
   },
   {
    "fieldname": "column_break_9",
@@ -634,7 +635,7 @@
    "link_fieldname": "service_request"
   }
  ],
- "modified": "2026-11-20 23:21:24.585279",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Service Request",
