@@ -7,7 +7,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, get_link_to_form, getdate
+from frappe.utils import add_days, cint, get_link_to_form, getdate
 
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 
@@ -17,12 +17,18 @@ class FeeValidity(Document):
 		self.update_status()
 
 	def update_status(self):
-		if getdate(self.valid_till) < getdate():
-			self.status = "Expired"
-		elif self.visited == self.max_visits:
+		"""Completed means the free visits are used up, so it outlasts the end date.
+		Expired means the time ran out with visits left."""
+		if self.is_used_up():
 			self.status = "Completed"
+		elif getdate(self.valid_till) < getdate():
+			self.status = "Expired"
 		else:
 			self.status = "Active"
+
+	def is_used_up(self):
+		# a validity made by hand can have no visits set
+		return cint(self.max_visits) > 0 and cint(self.visited) >= cint(self.max_visits)
 
 
 VISIT_DOCTYPES = ("Patient Appointment", "Patient Encounter")
@@ -456,11 +462,11 @@ def query_fee_validity(reference_dn, date, ignore_status=False, reference_dt="Pa
 
 
 def update_validity_status():
-	"""Only expiry depends on the date. Active and Completed follow the visit
-	count, which changes only through a save, so validate keeps them right."""
+	"""Only an Active validity can expire. Completed is used up and stays so; the
+	visit count changes only through a save, so validate keeps it right."""
 	validities = frappe.get_all(
 		"Fee Validity",
-		filters={"status": ["in", ["Active", "Completed"]], "valid_till": ["<", getdate()]},
+		filters={"status": "Active", "valid_till": ["<", getdate()]},
 		pluck="name",
 	)
 
