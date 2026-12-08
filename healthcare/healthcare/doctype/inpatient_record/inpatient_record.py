@@ -372,6 +372,7 @@ def schedule_discharge(discharge_order: str) -> None:
 		inpatient_record = frappe.get_doc("Inpatient Record", inpatient_record_id)
 
 		set_details_from_ip_order(inpatient_record, discharge_order, DISCHARGE_ORDER_FIELDS)
+		stamp_discharge_order(inpatient_record)
 		inpatient_record.status = "Discharge Scheduled"
 		inpatient_record.save(ignore_permissions=True)
 
@@ -392,6 +393,13 @@ def schedule_discharge(discharge_order: str) -> None:
 				inpatient_record,
 				start_time=now_datetime(),
 			)
+
+
+def stamp_discharge_order(inpatient_record):
+	"""The discharge times are the server's, whatever the order sends."""
+	inpatient_record.discharge_ordered_datetime = now_datetime()
+	inpatient_record.discharge_ordered_date = getdate(inpatient_record.discharge_ordered_datetime)
+	inpatient_record.discharge_datetime = None
 
 
 def set_details_from_ip_order(doc, ip_order, fields):

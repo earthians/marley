@@ -664,12 +664,6 @@ var schedule_discharge = function (frm) {
 				options: "Healthcare Practitioner",
 			},
 			{
-				fieldtype: "Datetime",
-				label: "Discharge Ordered DateTime",
-				fieldname: "discharge_ordered_datetime",
-				default: frappe.datetime.now_datetime(),
-			},
-			{
 				fieldtype: "Date",
 				label: "Followup Date",
 				fieldname: "followup_date",
@@ -697,9 +691,6 @@ var schedule_discharge = function (frm) {
 			var discharge_order = {
 				patient: frm.doc.patient,
 				discharge_practitioner: dialog.get_value("discharge_practitioner"),
-				discharge_ordered_datetime: dialog.get_value(
-					"discharge_ordered_datetime",
-				),
 				followup_date: dialog.get_value("followup_date"),
 				discharge_instructions: dialog.get_value("discharge_instructions"),
 				discharge_note: dialog.get_value("discharge_note"),

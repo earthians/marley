@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
-from frappe.utils import get_datetime
+from frappe.utils import get_datetime, getdate
 
 from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import get_unbilled_qty
 from healthcare.healthcare.doctype.inpatient_occupancy.legacy_rent import set_billed_qty
@@ -211,6 +211,30 @@ class TestInpatientRent(HealthcareTestSuite):
 			invoice("Inpatient Record Item", legacy_row.name, 0.25)
 			self.assertEqual([], rent_to_bill(record))
 			self.assertEqual([(1, 0.25)], closed_and_waived(record))
+
+	def test_discharge_keeps_when_it_was_ordered_and_when_it_happened(self):
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		with freeze_time("2026-11-12 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			order = {
+				"patient": record.patient,
+				"discharge_ordered_date": "2026-11-01",
+				"discharge_ordered_datetime": "2026-11-01 08:00:00",
+				"discharge_datetime": "2026-11-01 09:00:00",
+			}
+			schedule_discharge(frappe.as_json(order))
+			fields = ["discharge_ordered_date", "discharge_ordered_datetime", "discharge_datetime"]
+			self.assertEqual(
+				(getdate("2026-11-12"), get_datetime("2026-11-12 08:00:00"), None),
+				frappe.db.get_value("Inpatient Record", record.name, fields),
+			)
+
+		with freeze_time("2026-11-12 14:00:00"):
+			discharge_patient(frappe.get_doc("Inpatient Record", record.name))
+			self.assertEqual(
+				get_datetime("2026-11-12 14:00:00"),
+				frappe.db.get_value("Inpatient Record", record.name, "discharge_datetime"),
+			)
 
 	def test_the_upgrade_shares_rent_billed_before_it_across_the_stays(self):
 		with freeze_time("2026-11-12 08:00:00"):
