@@ -4,66 +4,12 @@ frappe.ui.form.on("Sales Invoice", {
 		if (frm.doc.docstatus === 0 && !frm.doc.is_return) {
 			frm.add_custom_button(
 				__("Healthcare Services"),
-				function () {
-					if (!frm.doc.patient) {
-						frappe.throw(__("Please select a Patient to be invoiced"));
-					}
-					frappe.db
-						.get_value("Patient", frm.doc.patient, "customer")
-						.then(r => {
-							let link_customer = false;
-							let msg =
-								"Patient is not linked to a customer. Do you want to link the selected customer to the patient permanently?";
-							if (r.message.customer) {
-								get_healthcare_services_to_invoice(frm, link_customer);
-							} else {
-								frappe.confirm(
-									msg,
-									() => {
-										link_customer = true;
-										get_healthcare_services_to_invoice(
-											frm,
-											link_customer,
-										);
-									},
-									() => {
-										get_healthcare_services_to_invoice(
-											frm,
-											link_customer,
-										);
-									},
-								);
-							}
-						});
-				},
+				() => open_with_customer_link(frm, get_healthcare_services_to_invoice),
 				__("Get Items From"),
 			);
 			frm.add_custom_button(
 				__("Prescriptions"),
-				function () {
-					if (!frm.doc.patient) {
-						frappe.throw(__("Please select a Patient to be invoiced"));
-					}
-					frappe.db
-						.get_value("Patient", frm.doc.patient, "customer")
-						.then(r => {
-							let link_customer = false;
-							if (r.message.customer) {
-								get_drugs_to_invoice(frm, link_customer);
-							} else {
-								frappe.confirm(
-									msg,
-									() => {
-										link_customer = true;
-										get_drugs_to_invoice(frm, link_customer);
-									},
-									() => {
-										get_drugs_to_invoice(frm, link_customer);
-									},
-								);
-							}
-						});
-				},
+				() => open_with_customer_link(frm, get_drugs_to_invoice),
 				__("Get Items From"),
 			);
 		}
@@ -110,6 +56,25 @@ frappe.ui.form.on("Sales Invoice", {
 		set_service_unit(frm);
 	},
 });
+
+var open_with_customer_link = function (frm, open_dialog) {
+	if (!frm.doc.patient) {
+		frappe.throw(__("Please select a Patient to be invoiced"));
+	}
+	frappe.db.get_value("Patient", frm.doc.patient, "customer").then(r => {
+		if (r.message.customer) {
+			open_dialog(frm, false);
+			return;
+		}
+		frappe.confirm(
+			__(
+				"Patient is not linked to a customer. Do you want to link the selected customer to the patient permanently?",
+			),
+			() => open_dialog(frm, true),
+			() => open_dialog(frm, false),
+		);
+	});
+};
 
 var set_service_unit = function (frm) {
 	if (frm.doc.service_unit && frm.doc.items.length > 0) {
@@ -204,14 +169,18 @@ var get_healthcare_items = function (
 	method,
 	args,
 	columns,
+	is_current = null,
 ) {
-	var me = this;
 	$results.empty();
 	frappe.call({
 		method: method,
 		args: args,
 		callback: function (data) {
-			if (data.message) {
+			if (is_current && !is_current()) {
+				return; // a later selection has sent its own request
+			}
+			$results.empty();
+			if (data.message && data.message.length) {
 				$results.append(make_list_row(columns, invoice_healthcare_services));
 				for (let i = 0; i < data.message.length; i++) {
 					$results.append(
@@ -379,8 +348,7 @@ var get_checked_values = function ($results) {
 };
 
 var get_drugs_to_invoice = function (frm, link_customer) {
-	var me = this;
-	let selected_encounter = "";
+	let selected = null;
 	var dialog = new frappe.ui.Dialog({
 		title: __("Get Items from Prescriptions"),
 		fields: [
@@ -389,25 +357,27 @@ var get_drugs_to_invoice = function (frm, link_customer) {
 				options: "Patient",
 				label: "Patient",
 				fieldname: "patient",
-				reqd: true,
+				default: frm.doc.patient,
+				read_only: 1, // the drugs are billed on this invoice, so to its patient
 			},
 			{
 				fieldtype: "Link",
 				options: "Patient Encounter",
 				label: "Patient Encounter",
 				fieldname: "encounter",
-				reqd: true,
-				description:
-					'Quantity will be calculated only for items which has "Nos" as UoM. You may change as required for each invoice item.',
-				get_query: function (doc) {
+				description: __(
+					'Optional. Quantity will be calculated only for items which has "Nos" as UoM. You may change as required for each invoice item.',
+				),
+				get_query: function () {
 					return {
 						filters: {
-							patient: dialog.get_value("patient"),
+							patient: frm.doc.patient,
 							company: frm.doc.company,
-							docstatus: 1,
+							docstatus: ["<", 2],
 						},
 					};
 				},
+				onchange: () => load_drugs(),
 			},
 			{ fieldtype: "Section Break" },
 			{ fieldtype: "HTML", fieldname: "results_area" },
@@ -416,35 +386,31 @@ var get_drugs_to_invoice = function (frm, link_customer) {
 	var $wrapper;
 	var $results;
 	var $placeholder;
-	dialog.set_values({
-		patient: frm.doc.patient,
-		encounter: "",
-	});
-	dialog.fields_dict["encounter"].df.onchange = () => {
-		var encounter = dialog.fields_dict.encounter.input.value;
-		if (encounter && encounter != selected_encounter) {
-			selected_encounter = encounter;
-			var method = "healthcare.healthcare.utils.get_drugs_to_invoice";
-			var args = {
-				encounter: encounter,
-				customer: frm.doc.customer,
-				link_customer: link_customer,
-			};
-			var columns = ["drug_code", "quantity", "description"];
-			get_healthcare_items(
-				frm,
-				false,
-				$results,
-				$placeholder,
-				method,
-				args,
-				columns,
-			);
-		} else if (!encounter) {
-			selected_encounter = "";
-			$results.empty();
-			$results.append($placeholder);
+	var load_drugs = function () {
+		let encounter = dialog.get_value("encounter") || "";
+		if (encounter === selected) {
+			return;
 		}
+		selected = encounter;
+		var method = "healthcare.healthcare.utils.get_drugs_to_invoice";
+		var args = {
+			patient: frm.doc.patient,
+			company: frm.doc.company,
+			customer: frm.doc.customer,
+			link_customer: link_customer,
+			encounter: encounter,
+		};
+		var columns = ["drug_code", "quantity", "description", "reference_name"];
+		get_healthcare_items(
+			frm,
+			false,
+			$results,
+			$placeholder,
+			method,
+			args,
+			columns,
+			() => selected === encounter,
+		);
 	};
 	$wrapper = dialog.fields_dict.results_area.$wrapper.append(`<div class="results"
 		style="border: 1px solid #d1d8dd; border-radius: 3px; height: 300px; overflow: auto;"></div>`);
@@ -462,6 +428,7 @@ var get_drugs_to_invoice = function (frm, link_customer) {
 	});
 	set_primary_action(frm, dialog, $results, false);
 	dialog.show();
+	load_drugs();
 };
 
 var list_row_data_items = function (head, $row, result, invoice_healthcare_services) {

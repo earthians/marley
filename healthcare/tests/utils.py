@@ -815,6 +815,16 @@ class BootStrapTestData:
 			},
 			{
 				"doctype": "User",
+				"email": "billing@marleyhealth.io",
+				"first_name": "Billing",
+				"password": "password",
+				"roles": [  # may invoice and list Medication Requests, but has no role on Patient
+					{"doctype": "Has Role", "role": "Accounts User"},
+					{"doctype": "Has Role", "role": "Healthcare Administrator"},
+				],
+			},
+			{
+				"doctype": "User",
 				"email": "lab_approver@marleyhealth.io",
 				"first_name": "approver",
 				"password": "password",

@@ -284,6 +284,7 @@ class TestTherapyPlan(HealthcareTestSuite):
 
 		si.save()
 		self.assertEqual(si.items[0].amount, therapy_plan_template_amt)
+		self.assertEqual(si.ref_practitioner, plan.practitioner)
 
 	def test_package_invoice_uses_patient_price_list(self):
 		self.set_default_selling_price_list("_Test Therapy Package Prices")
