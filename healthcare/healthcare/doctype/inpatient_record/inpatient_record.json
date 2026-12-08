@@ -74,6 +74,7 @@
   "btn_transfer",
   "sb_discharge_details",
   "discharge_ordered_date",
+  "discharge_ordered_datetime",
   "discharge_practitioner",
   "discharge_encounter",
   "discharge_datetime",
@@ -421,6 +422,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "discharge_ordered_datetime",
+   "fieldtype": "Datetime",
+   "label": "Discharge Ordered On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "collapsible": 1,
    "depends_on": "eval:!doc.__islocal;",
    "fieldname": "rehabilitation_section",
@@ -447,7 +455,8 @@
    "fieldname": "discharge_datetime",
    "fieldtype": "Datetime",
    "label": "Discharge Date",
-   "permlevel": 2
+   "permlevel": 2,
+   "read_only": 1
   },
   {
    "fieldname": "sb_source",
@@ -627,7 +636,7 @@
    "link_fieldname": "inpatient_record"
   }
  ],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-08 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Inpatient Record",
