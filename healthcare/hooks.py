@@ -182,6 +182,9 @@ scheduler_events = {
 
 # before_tests = "healthcare.healthcare.utils.before_tests"
 
+# ERPNext's test records link users by email, so test users keep their email as ID
+email_as_user_id_in_tests = True
+
 # Overriding Methods
 # ------------------------------
 #
