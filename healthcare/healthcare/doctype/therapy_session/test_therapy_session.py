@@ -10,6 +10,19 @@ from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestTherapySession(HealthcareTestSuite):
+	def test_rejects_patient_mismatch_on_save_and_submit(self):
+		plan = create_therapy_plan()
+		session = create_therapy_session(plan.patient, "Basic Rehab", plan.name)
+
+		for action in ("save", "submit"):
+			with self.subTest(action=action):
+				draft = frappe.get_doc("Therapy Session", session.name)
+				draft.patient = "_Test Patient 1"
+				with self.assertRaisesRegex(
+					frappe.ValidationError, "must match the patient on the selected Therapy Plan"
+				):
+					getattr(draft, action)()
+
 	def test_invoice_preserves_default_naming_series(self):
 		default_series = frappe.new_doc("Sales Invoice").naming_series
 		self.assertTrue(default_series)
