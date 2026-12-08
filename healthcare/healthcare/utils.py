@@ -1281,6 +1281,10 @@ def validate_invoiced_on_submit(item):
 		billing_status = frappe.db.get_value(item.reference_dt, item.reference_dn, "billing_status")
 		is_invoiced = True if billing_status == "Invoiced" else False
 
+	elif item.reference_dt == "Inpatient Occupancy":
+		# validate_rent_invoice checks the qty left.
+		is_invoiced = False
+
 	elif item.reference_dt == "Patient":
 		if frappe.db.get_single_value("Healthcare Settings", "collect_registration_fee"):
 			is_invoiced = frappe.db.exists(
