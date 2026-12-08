@@ -256,14 +256,16 @@
    "fieldtype": "Link",
    "label": "Parent Observation",
    "options": "Observation",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "service_request",
    "fieldtype": "Link",
    "label": "Service Request",
    "options": "Service Request",
-   "read_only_depends_on": "eval:doc.parent_observation || doc.sales_invoice || doc.reference_docname || doc.appointment || doc.has_component"
+   "read_only_depends_on": "eval:doc.parent_observation || doc.sales_invoice || doc.reference_docname || doc.appointment || doc.has_component",
+   "search_index": 1
   },
   {
    "fieldname": "column_break_meur",
@@ -275,7 +277,8 @@
    "fieldtype": "Link",
    "label": "Sales Invoice",
    "options": "Sales Invoice",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "depends_on": "eval:!doc.observation_template && [\"Select\", \"Boolean\"].includes(doc.permitted_data_type)",
@@ -624,7 +627,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-05 23:00:00.000000",
+ "modified": "2026-12-08 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Observation",
