@@ -4,66 +4,12 @@ frappe.ui.form.on("Sales Invoice", {
 		if (frm.doc.docstatus === 0 && !frm.doc.is_return) {
 			frm.add_custom_button(
 				__("Healthcare Services"),
-				function () {
-					if (!frm.doc.patient) {
-						frappe.throw(__("Please select a Patient to be invoiced"));
-					}
-					frappe.db
-						.get_value("Patient", frm.doc.patient, "customer")
-						.then(r => {
-							let link_customer = false;
-							let msg =
-								"Patient is not linked to a customer. Do you want to link the selected customer to the patient permanently?";
-							if (r.message.customer) {
-								get_healthcare_services_to_invoice(frm, link_customer);
-							} else {
-								frappe.confirm(
-									msg,
-									() => {
-										link_customer = true;
-										get_healthcare_services_to_invoice(
-											frm,
-											link_customer,
-										);
-									},
-									() => {
-										get_healthcare_services_to_invoice(
-											frm,
-											link_customer,
-										);
-									},
-								);
-							}
-						});
-				},
+				() => open_with_customer_link(frm, get_healthcare_services_to_invoice),
 				__("Get Items From"),
 			);
 			frm.add_custom_button(
 				__("Prescriptions"),
-				function () {
-					if (!frm.doc.patient) {
-						frappe.throw(__("Please select a Patient to be invoiced"));
-					}
-					frappe.db
-						.get_value("Patient", frm.doc.patient, "customer")
-						.then(r => {
-							let link_customer = false;
-							if (r.message.customer) {
-								get_drugs_to_invoice(frm, link_customer);
-							} else {
-								frappe.confirm(
-									msg,
-									() => {
-										link_customer = true;
-										get_drugs_to_invoice(frm, link_customer);
-									},
-									() => {
-										get_drugs_to_invoice(frm, link_customer);
-									},
-								);
-							}
-						});
-				},
+				() => open_with_customer_link(frm, get_drugs_to_invoice),
 				__("Get Items From"),
 			);
 		}
@@ -110,6 +56,25 @@ frappe.ui.form.on("Sales Invoice", {
 		set_service_unit(frm);
 	},
 });
+
+var open_with_customer_link = function (frm, open_dialog) {
+	if (!frm.doc.patient) {
+		frappe.throw(__("Please select a Patient to be invoiced"));
+	}
+	frappe.db.get_value("Patient", frm.doc.patient, "customer").then(r => {
+		if (r.message.customer) {
+			open_dialog(frm, false);
+			return;
+		}
+		frappe.confirm(
+			__(
+				"Patient is not linked to a customer. Do you want to link the selected customer to the patient permanently?",
+			),
+			() => open_dialog(frm, true),
+			() => open_dialog(frm, false),
+		);
+	});
+};
 
 var set_service_unit = function (frm) {
 	if (frm.doc.service_unit && frm.doc.items.length > 0) {
