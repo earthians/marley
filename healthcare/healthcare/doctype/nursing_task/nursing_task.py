@@ -139,3 +139,7 @@ def create_nursing_tasks_from_template(
 
 	start_time = start_time or now_datetime()
 	NursingTask.create_nursing_tasks_from_template(template, doc, start_time, post_event)
+
+
+def on_doctype_update():
+	frappe.db.add_index("Nursing Task", ["status", "requested_start_time"])
