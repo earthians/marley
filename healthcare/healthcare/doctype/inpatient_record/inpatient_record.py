@@ -43,6 +43,36 @@ from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_
 )
 from healthcare.healthcare.utils import get_default_selling_price_list, validate_nursing_tasks
 
+ADMISSION_ORDER_FIELDS = (
+	"patient",
+	"admission_encounter",
+	"referring_practitioner",
+	"company",
+	"medical_department",
+	"primary_practitioner",
+	"secondary_practitioner",
+	"admission_ordered_for",
+	"admission_service_unit_type",
+	"expected_length_of_stay",
+	"admission_instruction",
+	"admission_nursing_checklist_template",
+	"paid_amount",
+)
+TREATMENT_COUNSELLING_ORDER_FIELDS = (
+	*ADMISSION_ORDER_FIELDS,
+	"treatment_plan_template",
+	"inpatient_record",
+)
+DISCHARGE_ORDER_FIELDS = (
+	"discharge_ordered_date",
+	"discharge_encounter",
+	"discharge_practitioner",
+	"followup_date",
+	"discharge_instructions",
+	"discharge_note",
+	"discharge_nursing_checklist_template",
+)
+
 
 class InpatientRecord(Document):
 	def after_insert(self):
@@ -279,7 +309,7 @@ def schedule_inpatient(admission_order: str | dict) -> None:
 		admission_order.get("treatment_plan_template"),
 		"treatment_counselling_required_for_ip",
 	):
-		create_treatment_counselling(admission_order)
+		make_treatment_counselling(admission_order)
 	else:
 		create_inpatient_record(admission_order)
 
@@ -293,8 +323,7 @@ def create_inpatient_record(admission_order):
 
 	inpatient_record = frappe.new_doc("Inpatient Record")
 
-	# Admission order details
-	set_details_from_ip_order(inpatient_record, admission_order)
+	set_details_from_ip_order(inpatient_record, admission_order, ADMISSION_ORDER_FIELDS)
 
 	# Patient details
 	patient = frappe.get_doc("Patient", admission_order["patient"])
@@ -343,7 +372,7 @@ def schedule_discharge(discharge_order: str) -> None:
 		frappe.has_permission("Inpatient Record", "write", inpatient_record_id, throw=True)
 		inpatient_record = frappe.get_doc("Inpatient Record", inpatient_record_id)
 
-		set_details_from_ip_order(inpatient_record, discharge_order)
+		set_details_from_ip_order(inpatient_record, discharge_order, DISCHARGE_ORDER_FIELDS)
 		inpatient_record.status = "Discharge Scheduled"
 		inpatient_record.save(ignore_permissions=True)
 
@@ -366,9 +395,10 @@ def schedule_discharge(discharge_order: str) -> None:
 			)
 
 
-def set_details_from_ip_order(inpatient_record, ip_order):
-	for key in ip_order:
-		inpatient_record.set(key, ip_order[key])
+def set_details_from_ip_order(doc, ip_order, fields):
+	for fieldname in fields:
+		if fieldname in ip_order:
+			doc.set(fieldname, ip_order[fieldname])
 
 
 def set_ip_child_records(inpatient_record, inpatient_record_child, encounter_child):
@@ -665,11 +695,12 @@ def set_ip_order_cancelled(inpatient_record: str, reason: str, encounter: str | 
 def cancel_amend_treatment_counselling(args: str | dict, treatment_counselling: str):
 	if isinstance(args, str):
 		args = json.loads(args)
+	frappe.has_permission("Treatment Counselling", "create", throw=True)
 	tpc_doc = frappe.get_doc("Treatment Counselling", treatment_counselling)
+	tpc_doc.check_permission("cancel")
 	tpc_doc.flags.ignore_validate = True
 	tpc_doc.cancel()
-	args["amended_from"] = treatment_counselling
-	create_treatment_counselling(args)
+	make_treatment_counselling(args, amended_from=treatment_counselling)
 
 
 @frappe.whitelist()
@@ -696,10 +727,16 @@ def make_discharge_summary(
 
 @frappe.whitelist()
 def create_treatment_counselling(ip_order: str | dict):
+	frappe.has_permission("Treatment Counselling", "create", throw=True)
+	make_treatment_counselling(ip_order)
+
+
+def make_treatment_counselling(ip_order, amended_from=None):
 	if isinstance(ip_order, str):
 		ip_order = json.loads(ip_order)
 	financial_counselling = frappe.new_doc("Treatment Counselling")
-	set_details_from_ip_order(financial_counselling, ip_order)
+	set_details_from_ip_order(financial_counselling, ip_order, TREATMENT_COUNSELLING_ORDER_FIELDS)
+	financial_counselling.amended_from = amended_from
 	financial_counselling.encounter_status = "Admission Scheduled"
 	financial_counselling.status = "Active"
 	financial_counselling.save(ignore_permissions=True)

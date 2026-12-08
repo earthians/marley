@@ -4,7 +4,10 @@
 import frappe
 from frappe.utils.data import getdate, nowtime
 
-from healthcare.healthcare.doctype.inpatient_record.inpatient_record import schedule_inpatient
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
+	create_treatment_counselling,
+	schedule_inpatient,
+)
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -51,6 +54,23 @@ class TestTreatmentCounselling(HealthcareTestSuite):
 				"amount",
 			),
 		)
+
+	def test_order_sets_only_admission_fields(self):
+		encounter = create_patient_encounter("_Test Patient")
+		order = {
+			"patient": "_Test Patient",
+			"admission_encounter": encounter.name,
+			"company": encounter.company,
+			"treatment_plan_template": "COVID19",
+			"admission_ordered_for": getdate(),
+			"amended_from": "Not A Counselling",
+			"outstanding_amount": -1,
+		}
+		create_treatment_counselling(order)
+
+		counselling = frappe.get_doc("Treatment Counselling", {"admission_encounter": encounter.name})
+		self.assertIsNone(counselling.amended_from)
+		self.assertEqual(counselling.outstanding_amount, counselling.amount)
 
 
 def create_patient_encounter(patient):
