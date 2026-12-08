@@ -18,6 +18,7 @@ from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy impor
 	get_rent_unit_type,
 	get_unbilled_qty,
 	get_valid_coverage,
+	get_waived_qty,
 	is_fully_billed,
 	touch_inpatient_record,
 )
@@ -33,8 +34,10 @@ def set_billed_qty(inpatient_record):
 
 	billed_qty = get_invoiced_qty(inpatient_record, [occupancy.name for occupancy, unit_type in stays])
 	share_legacy_rent(inpatient_record, stays, billed_qty)
+	discharged = frappe.db.get_value("Inpatient Record", inpatient_record, "status") not in OPEN_STATUSES
 	for occupancy, unit_type in stays:
-		save_billed_qty(occupancy, unit_type, flt(billed_qty[occupancy.name], get_qty_precision()))
+		qty = flt(billed_qty[occupancy.name], get_qty_precision())
+		save_billed_qty(occupancy, unit_type, qty, discharged)
 
 
 def update_legacy_rent(legacy_rows):
@@ -133,7 +136,15 @@ def get_billable_stays(inpatient_record):
 	occupancies = frappe.get_all(
 		"Inpatient Occupancy",
 		filters={"parent": inpatient_record, "parenttype": "Inpatient Record"},
-		fields=["name", "service_unit", "check_in", "check_out", "billed_qty", "insurance_coverage"],
+		fields=[
+			"name",
+			"service_unit",
+			"check_in",
+			"check_out",
+			"billed_qty",
+			"invoiced",
+			"insurance_coverage",
+		],
 		order_by="check_in asc",
 	)
 	stays = [(occupancy, get_rent_unit_type(occupancy)) for occupancy in occupancies]
@@ -231,14 +242,24 @@ def legacy_rent_rows(inpatient_record, item_codes):
 	return query.select(row.item_code, Sum(item.qty)).groupby(row.item_code).run()
 
 
-def save_billed_qty(occupancy, unit_type, billed_qty):
+def save_billed_qty(occupancy, unit_type, billed_qty, discharged):
+	invoiced = is_fully_billed(occupancy, unit_type, billed_qty) or (
+		discharged and keeps_waiver(occupancy, billed_qty)
+	)
 	frappe.db.set_value(
 		"Inpatient Occupancy",
 		occupancy.name,
 		{
 			"billed_qty": billed_qty,
 			"billed_until": get_billed_until(occupancy, unit_type, billed_qty),
-			"invoiced": is_fully_billed(occupancy, unit_type, billed_qty),
+			"invoiced": invoiced,
+			"waived_qty": get_waived_qty(occupancy, unit_type, billed_qty, invoiced),
 		},
 		update_modified=False,
 	)
+
+
+def keeps_waiver(occupancy, billed_qty):
+	"""A stay closed at discharge, also before waived_qty existed, stays closed when a bill is
+	submitted; a cancelled one reopens it."""
+	return bool(occupancy.invoiced) and billed_qty >= flt(occupancy.billed_qty)

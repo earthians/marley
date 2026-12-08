@@ -26,6 +26,7 @@ from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
 from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import (
+	close_at_discharge,
 	get_drafted_rows,
 	get_patient_qty,
 	get_rent_unit_type,
@@ -377,17 +378,12 @@ def set_ip_child_records(inpatient_record, inpatient_record_child, encounter_chi
 
 
 def check_out_inpatient(inpatient_record):
-	bills_before_discharge = not frappe.db.get_single_value(
-		"Healthcare Settings", "allow_discharge_despite_unbilled_services"
-	)
 	if inpatient_record.inpatient_occupancies:
 		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 			if inpatient_occupancy.left != 1:
+				close_at_discharge(inpatient_occupancy)
 				inpatient_occupancy.left = True
 				inpatient_occupancy.check_out = now_datetime()
-				# The discharge bill covers the bed up to its own time; the minutes after it go unbilled.
-				if bills_before_discharge and flt(inpatient_occupancy.billed_qty):
-					inpatient_occupancy.invoiced = 1
 				frappe.db.set_value(
 					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
 				)

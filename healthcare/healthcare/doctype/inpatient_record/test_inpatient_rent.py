@@ -135,6 +135,83 @@ class TestInpatientRent(HealthcareTestSuite):
 			discharge_patient(frappe.get_doc("Inpatient Record", record.name))
 			self.assertEqual([], rent_to_bill(record))
 
+	def test_the_discharge_bill_is_the_last_bill_also_when_discharge_does_not_wait_for_it(self):
+		self.bill_rent_by_pull()
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		with freeze_time("2026-11-12 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			invoice("Inpatient Occupancy", record.inpatient_occupancies[0].name, 2)
+
+		with freeze_time("2026-11-12 14:00:00"):
+			discharge_patient(frappe.get_doc("Inpatient Record", record.name))
+			self.assertEqual([], rent_to_bill(record))
+			self.assertEqual([(1, 0.25)], closed_and_waived(record))
+
+	def test_a_bed_discharged_without_its_final_bill_stays_billable(self):
+		self.bill_rent_by_pull()
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		with freeze_time("2026-11-11 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			invoice("Inpatient Occupancy", record.inpatient_occupancies[0].name, 1)
+
+		with freeze_time("2026-11-12 14:00:00"):
+			discharge_patient(frappe.get_doc("Inpatient Record", record.name))
+			self.assertEqual([1.25], rent_to_bill(record))
+			self.assertEqual([(0, 0)], closed_and_waived(record))
+
+	def test_a_bill_drafted_before_discharge_is_submitted_after_it(self):
+		self.bill_rent_by_pull()
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		with freeze_time("2026-11-11 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			occupancy = record.inpatient_occupancies[0].name
+			invoice("Inpatient Occupancy", occupancy, 1)
+
+		with freeze_time("2026-11-11 20:00:00"):
+			discharge_patient(frappe.get_doc("Inpatient Record", record.name))
+			self.assertEqual([(1, 0.5)], closed_and_waived(record))
+
+		with freeze_time("2026-11-11 21:00:00"):
+			invoice("Inpatient Occupancy", occupancy, 0.25)
+			self.assertEqual([], rent_to_bill(record))
+			self.assertEqual([(1, 0.25)], closed_and_waived(record))
+
+	def test_an_old_rent_bill_submitted_after_discharge_keeps_the_waiver(self):
+		self.bill_rent_by_pull()
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		with freeze_time("2026-11-11 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			legacy_row = add_legacy_rent_row(record, 0.25, invoiced=0)
+			invoice("Inpatient Occupancy", record.inpatient_occupancies[0].name, 1)
+
+		with freeze_time("2026-11-11 20:00:00"):
+			discharge_patient(frappe.get_doc("Inpatient Record", record.name))
+
+		with freeze_time("2026-11-11 21:00:00"):
+			invoice("Inpatient Record Item", legacy_row.name, 0.25)
+			self.assertEqual([], rent_to_bill(record))
+			self.assertEqual([(1, 0.25)], closed_and_waived(record))
+
+			invoice("Inpatient Record Item", legacy_row.name, 0.25, "on_cancel")
+			self.assertEqual([(0, 0)], closed_and_waived(record))
+
+	def test_a_stay_closed_before_the_waiver_stays_closed_when_an_old_rent_bill_is_submitted(self):
+		self.bill_rent_by_pull()
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		with freeze_time("2026-11-11 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			legacy_row = add_legacy_rent_row(record, 0.25, invoiced=0)
+			invoice("Inpatient Occupancy", record.inpatient_occupancies[0].name, 1)
+
+		with freeze_time("2026-11-11 20:00:00"):
+			discharge_patient(frappe.get_doc("Inpatient Record", record.name))
+			frappe.db.set_value("Inpatient Occupancy", record.inpatient_occupancies[0].name, "waived_qty", 0)
+
+		with freeze_time("2026-11-11 21:00:00"):
+			invoice("Inpatient Record Item", legacy_row.name, 0.25)
+			self.assertEqual([], rent_to_bill(record))
+			self.assertEqual([(1, 0.25)], closed_and_waived(record))
+
 	def test_the_upgrade_shares_rent_billed_before_it_across_the_stays(self):
 		with freeze_time("2026-11-12 08:00:00"):
 			record = admit_in_two_stays()
@@ -270,16 +347,7 @@ class TestInpatientRent(HealthcareTestSuite):
 			write_rent_rows(record)
 			self.assertEqual(["Items"], list(pending_invoices(record)))
 
-	def test_a_patient_rent_row_written_before_the_approval_cannot_bill_insured_days(self):
-		self.bill_rent_by_push()
-		with freeze_time("2026-11-13 08:00:00"):
-			record = admit_for_three_days()
-			rent_row = write_rent_rows(record)[0]
-			insure_stay(record, 2)
-			self.assertRaises(frappe.ValidationError, invoice, "Inpatient Record Item", rent_row.name, 3)
-			invoice("Inpatient Record Item", rent_row.name, 1)
-
-	def test_a_patient_rent_row_written_before_the_approval_lists_only_the_patient_days(self):
+	def test_a_patient_rent_row_written_before_the_approval_bills_only_the_patient_days(self):
 		self.bill_rent_by_push()
 		with freeze_time("2026-11-13 08:00:00"):
 			record = admit_for_three_days()
@@ -287,6 +355,7 @@ class TestInpatientRent(HealthcareTestSuite):
 			coverage = insure_stay(record, 2)
 			self.assertEqual([(2, coverage)], rent_lines(record))
 			self.assertEqual([1], rent_row_lines(record))
+			self.assertRaises(frappe.ValidationError, invoice, "Inpatient Record Item", rent_row.name, 3)
 
 			bill(
 				[
@@ -402,23 +471,16 @@ class TestInpatientRent(HealthcareTestSuite):
 			self.assertEqual([0, 1], billed_qty(record))
 			self.assertEqual([(1, coverage)], rent_lines(record))
 
-	def test_cancelling_an_old_rent_row_gives_its_days_back_to_the_stays(self):
-		with freeze_time("2026-11-12 08:00:00"):
-			record = admit_in_two_stays()
-			legacy_row = add_legacy_rent_row(record, 1.5, invoiced=0)
-			invoice("Inpatient Record Item", legacy_row.name, 1.5)
-			self.assertEqual([1, 0.5], billed_qty(record))
-
-			invoice("Inpatient Record Item", legacy_row.name, 1.5, "on_cancel")
-			self.assertEqual([0, 0], billed_qty(record))
-
-	def test_an_old_rent_row_counts_the_qty_its_invoice_billed(self):
+	def test_an_old_rent_row_counts_the_qty_its_invoice_billed_until_cancelled(self):
 		with freeze_time("2026-11-12 08:00:00"):
 			record = admit_in_two_stays()
 			legacy_row = add_legacy_rent_row(record, 1.5, invoiced=0)
 			# A draft kept by the upgrade, edited to bill one day of the row's one and a half.
 			invoice("Inpatient Record Item", legacy_row.name, 1)
 			self.assertEqual([1, 0], billed_qty(record))
+
+			invoice("Inpatient Record Item", legacy_row.name, 1, "on_cancel")
+			self.assertEqual([0, 0], billed_qty(record))
 
 	def test_an_old_rent_row_cannot_bill_more_than_its_stays_have_left(self):
 		with freeze_time("2026-11-12 08:00:00"):
@@ -593,10 +655,20 @@ def bill(items, method="on_submit"):
 
 
 def billed_qty(record):
-	return [
-		frappe.db.get_value("Inpatient Occupancy", row.name, "billed_qty")
-		for row in record.inpatient_occupancies
-	]
+	return [row.billed_qty for row in stays(record, ["billed_qty"])]
+
+
+def closed_and_waived(record):
+	return [(row.invoiced, row.waived_qty) for row in stays(record, ["invoiced", "waived_qty"])]
+
+
+def stays(record, fields):
+	return frappe.get_all(
+		"Inpatient Occupancy",
+		filters={"parent": record.name, "parenttype": "Inpatient Record"},
+		fields=fields,
+		order_by="idx asc",
+	)
 
 
 def rent_to_bill(record):
