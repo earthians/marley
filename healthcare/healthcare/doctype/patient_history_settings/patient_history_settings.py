@@ -138,14 +138,13 @@ def set_subject_field(doc):
 	else:
 		for entry in patient_history_fields:
 			fieldname = entry.get("fieldname")
-			if entry.get("fieldtype") == "Table" and doc.get(fieldname):
-				formatted_value = get_formatted_value_for_table_field(
-					doc.get(fieldname), meta.get_field(fieldname)
-				)
+			df = meta.get_field(fieldname)
+			if df and df.fieldtype == "Table" and doc.get(fieldname):
+				formatted_value = get_formatted_value_for_table_field(doc.get(fieldname), df)
 				subject += frappe.bold(_(entry.get("label")) + ":") + "<br>" + cstr(formatted_value) + "<br>"
 			else:
 				if doc.get(fieldname):
-					formatted_value = format_value(doc.get(fieldname), meta.get_field(fieldname), doc)
+					formatted_value = format_value(doc.get(fieldname), df, doc)
 					subject += frappe.bold(_(entry.get("label")) + ":") + cstr(formatted_value) + "<br>"
 
 	return subject
