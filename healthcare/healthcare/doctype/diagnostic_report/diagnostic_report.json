@@ -86,7 +86,8 @@
    "in_standard_filter": 1,
    "label": "Ref DocName",
    "options": "ref_doctype",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "section_break_wtn1",
@@ -192,7 +193,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-15 18:35:29.191810",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Diagnostic Report",

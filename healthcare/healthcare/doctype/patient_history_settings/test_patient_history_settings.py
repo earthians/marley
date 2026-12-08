@@ -7,6 +7,9 @@ import json
 import frappe
 from frappe.utils import getdate, strip_html
 
+from healthcare.healthcare.doctype.patient_history_settings.patient_history_settings import (
+	set_subject_field,
+)
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -47,6 +50,37 @@ class TestPatientHistorySettings(HealthcareTestSuite):
 		self.assertEqual(strip_html(medical_rec.subject), expected_subject)
 		self.assertEqual(medical_rec.patient, patient)
 		self.assertEqual(medical_rec.communication_date, getdate())
+
+	def test_subject_uses_doctype_fieldtype_not_stored_fieldtype(self):
+		# sites installed before #1471 store lab_test_comment as "Table"; it is a Text field
+		set_lab_test_history_fields(
+			[{"label": "Comments", "fieldname": "lab_test_comment", "fieldtype": "Table"}]
+		)
+		lab_test = frappe.new_doc("Lab Test")
+		lab_test.lab_test_comment = "Sample haemolysed"
+
+		subject = set_subject_field(lab_test)
+
+		self.assertEqual(strip_html(subject), "Comments:Sample haemolysed")
+
+	def test_subject_renders_table_field_as_table(self):
+		set_lab_test_history_fields(
+			[{"label": "Normal Test Result", "fieldname": "normal_test_items", "fieldtype": "Table"}]
+		)
+		lab_test = frappe.new_doc("Lab Test")
+		lab_test.append("normal_test_items", {"lab_test_name": "Haemoglobin", "result_value": "13.5"})
+
+		subject = set_subject_field(lab_test)
+
+		self.assertIn("<table", subject)
+		self.assertIn("Haemoglobin", subject)
+
+
+def set_lab_test_history_fields(fields):
+	row = frappe.db.exists("Patient History Standard Document Type", {"document_type": "Lab Test"})
+	if not row:
+		raise AssertionError("Patient History Settings has no Lab Test row")
+	frappe.db.set_value("Patient History Standard Document Type", row, "selected_fields", json.dumps(fields))
 
 
 def create_doc(patient):

@@ -3,6 +3,7 @@
 
 
 import frappe
+from frappe.cache_manager import clear_defaults_cache
 from frappe.utils import flt, nowdate, nowtime
 
 from healthcare.healthcare.doctype.patient_appointment.test_patient_appointment import (
@@ -277,10 +278,46 @@ class TestTherapyPlan(HealthcareTestSuite):
 		plan = create_therapy_plan(template)
 		# invoice
 		si = make_sales_invoice(plan.name, patient, "_Test Company", template)
-		si.save()
-
 		therapy_plan_template_amt = frappe.db.get_value("Therapy Plan Template", template, "total_amount")
+		# the form opens the unsaved invoice, so it must carry the price already
+		self.assertEqual(si.items[0].rate, therapy_plan_template_amt)
+
+		si.save()
 		self.assertEqual(si.items[0].amount, therapy_plan_template_amt)
+		self.assertEqual(si.ref_practitioner, plan.practitioner)
+
+	def test_package_invoice_uses_patient_price_list(self):
+		self.set_default_selling_price_list("_Test Therapy Package Prices")
+		set_customer_price_list("_Test Patient", "_Test Therapy Package Prices 2")
+		self.assert_package_priced_from("_Test Therapy Package Prices 2", 8500, 7650)
+
+	def test_package_invoice_falls_back_to_default_selling_price_list(self):
+		set_customer_price_list("_Test Patient", None)
+		for price_list, price_list_rate, rate in (
+			("_Test Therapy Package Prices", 7500, 7500),
+			("_Test Therapy Package Prices 2", 8500, 7650),
+		):
+			with self.subTest(price_list=price_list):
+				self.set_default_selling_price_list(price_list)
+				self.assert_package_priced_from(price_list, price_list_rate, rate)
+
+	def set_default_selling_price_list(self, price_list):
+		frappe.db.set_default("selling_price_list", price_list)
+		self.addCleanup(clear_defaults_cache, "__default")
+
+	def assert_package_priced_from(self, price_list, price_list_rate, rate):
+		plan = create_therapy_plan(create_therapy_plan_template())
+		si = make_sales_invoice(plan.name, "_Test Patient", "_Test Company", plan.therapy_plan_template)
+		self.assertEqual(si.selling_price_list, price_list)
+		self.assertEqual(si.items[0].price_list_rate, price_list_rate)
+		self.assertEqual(si.items[0].rate, rate)
+
+
+def set_customer_price_list(patient, price_list):
+	customer = frappe.db.get_value("Patient", patient, "customer")
+	frappe.db.set_value("Customer", customer, "default_price_list", price_list)
+	customer_group = frappe.db.get_value("Customer", customer, "customer_group")
+	frappe.db.set_value("Customer Group", customer_group, "default_price_list", None)
 
 
 def create_therapy_plan_template():
