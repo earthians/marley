@@ -59,6 +59,21 @@ class TestInpatientRecord(HealthcareTestSuite):
 		self.assertEqual(None, frappe.db.get_value("Patient", patient, "inpatient_record"))
 		self.assertEqual(None, frappe.db.get_value("Patient", patient, "inpatient_status"))
 
+	def test_discharge_order_sets_only_discharge_fields(self):
+		ip_record = admit_inpatient()
+		order = {
+			"patient": ip_record.patient,
+			"discharge_note": "Rest for a week",
+			"company": "Not A Company",
+			"admitted_datetime": "2020-01-01 00:00:00",
+		}
+		schedule_discharge(frappe.as_json(order))
+
+		ip_record.reload()
+		self.assertEqual(ip_record.discharge_note, "Rest for a week")
+		self.assertEqual(ip_record.company, "_Test Company")
+		self.assertNotEqual(str(ip_record.admitted_datetime), order["admitted_datetime"])
+
 	def test_allow_discharge_despite_unbilled_services(self):
 		frappe.db.delete("Inpatient Record")
 		setup_inpatient_settings(key="allow_discharge_despite_unbilled_services", value=1)
