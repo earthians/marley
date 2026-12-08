@@ -617,7 +617,6 @@ var schedule_discharge = function (frm) {
 				patient: frm.doc.patient,
 				discharge_encounter: frm.doc.name,
 				discharge_practitioner: frm.doc.practitioner,
-				discharge_ordered_date: dialog.get_value("discharge_ordered_date"),
 				followup_date: dialog.get_value("followup_date"),
 				discharge_instructions: dialog.get_value("discharge_instructions"),
 				discharge_note: dialog.get_value("discharge_note"),
