@@ -77,7 +77,7 @@ def get_healthcare_services_to_invoice(
 def validate_customer_created(patient, customer, link_customer):
 	message = ""
 	if link_customer and customer:
-		frappe.db.set_value("Patient", patient, "customer", customer)
+		frappe.db.set_value("Patient", patient.name, "customer", customer)
 		message = _("Customer {0} has been linked to Patient").format(customer)
 	elif not frappe.db.get_value("Patient", patient.name, "customer"):
 		message = _(
@@ -1318,7 +1318,7 @@ def manage_doc_for_appointment(dt_from_appointment, appointment, invoiced):
 		frappe.db.set_value(dt_from_appointment, dn_from_appointment, "invoiced", invoiced)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def get_drugs_to_invoice(
 	patient: str,
 	company: str,
@@ -1326,8 +1326,11 @@ def get_drugs_to_invoice(
 	link_customer: bool = False,
 	encounter: str | None = None,
 ) -> list[dict]:
+	frappe.has_permission("Sales Invoice", "create", throw=True)
+	frappe.has_permission("Patient", "read", patient, throw=True)
 	if link_customer:
-		frappe.db.set_value("Patient", patient, "customer", customer)
+		frappe.has_permission("Patient", "write", patient, throw=True)
+	validate_customer_created(frappe.get_doc("Patient", patient), customer, link_customer)
 	medication_requests = get_medication_requests_to_invoice(patient, company, encounter)
 	billable = get_billable_medication_requests(medication_requests)
 	return [get_drug_invoice_row(request) for request in medication_requests if request.name in billable]
