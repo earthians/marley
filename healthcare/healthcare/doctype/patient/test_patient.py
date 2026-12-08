@@ -109,7 +109,8 @@ class TestPatient(HealthcareTestSuite):
 
 		self.assertRaises(frappe.exceptions.DuplicateEntryError, new_patient.insert)
 
-	def test_invite_finds_an_existing_user_by_email_not_by_id(self):
+	def test_invite_links_the_existing_user_with_that_email(self):
+		self.addCleanup(frappe.clear_cache, user="portal-other-user")
 		patient = frappe.get_doc(
 			{
 				"doctype": "Patient",
@@ -119,9 +120,10 @@ class TestPatient(HealthcareTestSuite):
 				"invite_user": 1,
 				"customer_group": "Individual",
 			}
-		)
+		).insert()
 
-		self.assertRaises(frappe.exceptions.DuplicateEntryError, patient.insert)
+		self.assertEqual(patient.user_id, "portal-other-user")
+		self.assertIn("Patient", frappe.get_roles("portal-other-user"))
 
 	def test_patient_image_update_should_update_customer_image(self):
 		settings = frappe.get_single("Healthcare Settings")
