@@ -1319,66 +1319,106 @@ def manage_doc_for_appointment(dt_from_appointment, appointment, invoiced):
 
 
 @frappe.whitelist()
-def get_drugs_to_invoice(encounter: str, customer: str | None, link_customer: bool = False):
-	encounter = frappe.get_doc("Patient Encounter", encounter)
+def get_drugs_to_invoice(
+	patient: str,
+	company: str,
+	customer: str | None = None,
+	link_customer: bool = False,
+	encounter: str | None = None,
+) -> list[dict]:
 	if link_customer:
-		frappe.db.set_value("Patient", encounter.patient, "customer", customer)
+		frappe.db.set_value("Patient", patient, "customer", customer)
+	medication_requests = get_medication_requests_to_invoice(patient, company, encounter)
+	billable = get_billable_medication_requests(medication_requests)
+	return [get_drug_invoice_row(request) for request in medication_requests if request.name in billable]
+
+
+def get_medication_requests_to_invoice(patient, company, encounter=None):
+	"""Submitted, unbilled requests of the patient; the encounter (draft or not) only narrows them."""
+	filters = {
+		"patient": patient,
+		"company": company,
+		"billing_status": ["in", ["Pending", "Partly Invoiced"]],
+		"docstatus": 1,
+	}
 	if encounter:
-		patient = frappe.get_doc("Patient", encounter.patient)
-		if patient:
-			orders_to_invoice = []
-			medication_requests = frappe.get_list(
-				"Medication Request",
-				fields=["*"],
-				filters={
-					"patient": patient.name,
-					"order_group": encounter.name,
-					"billing_status": ["in", ["Pending", "Partly Invoiced"]],
-					"docstatus": 1,
-				},
-			)
-			for medication_request in medication_requests:
-				if medication_request.medication:
-					is_billable = frappe.get_cached_value(
-						"Medication", medication_request.medication, ["is_billable"]
-					)
-				else:
-					is_billable = frappe.db.exists(
-						"Item", {"name": medication_request.medication_item, "disabled": False}
-					)
+		filters["order_group"] = encounter
+	return frappe.get_list(
+		"Medication Request",
+		fields=[
+			"name",
+			"medication",
+			"medication_item",
+			"dosage",
+			"period",
+			"quantity",
+			"qty_invoiced",
+			"number_of_repeats_allowed",
+			"total_dispensable_quantity",
+		],
+		filters=filters,
+	)
 
-				description = ""
-				if medication_request.dosage and medication_request.period:
-					description = _("{0} for {1}").format(
-						medication_request.dosage, medication_request.period
-					)
 
-				if medication_request.medication_item and is_billable:
-					billable_order_qty = medication_request.get("quantity", 1) - medication_request.get(
-						"qty_invoiced", 0
-					)
-					if medication_request.number_of_repeats_allowed:
-						if (
-							medication_request.total_dispensable_quantity
-							>= medication_request.quantity + medication_request.qty_invoiced
-						):
-							billable_order_qty = medication_request.get("quantity", 1)
-						else:
-							billable_order_qty = (
-								medication_request.total_dispensable_quantity
-								- medication_request.get("qty_invoiced", 0)
-							)
+def get_billable_medication_requests(medication_requests):
+	"""A request bills when its item is a billable linked item of its Medication, or, without one, an enabled Item."""
+	medications = [request.medication for request in medication_requests if request.medication]
+	items = [request.medication_item for request in medication_requests if not request.medication]
+	billable_links = get_billable_linked_items(medications)
+	enabled_items = get_enabled_items(items)
+	return {
+		request.name
+		for request in medication_requests
+		if is_billable_medication_request(request, billable_links, enabled_items)
+	}
 
-					orders_to_invoice.append(
-						{
-							"reference_type": "Medication Request",
-							"reference_name": medication_request.name,
-							"drug_code": medication_request.medication_item,
-							"quantity": billable_order_qty,
-							"description": description,
-						}
-					)
-			return orders_to_invoice
+
+def get_billable_linked_items(medications):
+	if not medications:
+		return set()
+	rows = frappe.get_all(
+		"Medication Linked Item",
+		filters={"parenttype": "Medication", "parent": ["in", medications], "is_billable": 1},
+		fields=["parent", "item"],
+	)
+	return {(row.parent, row.item) for row in rows}
+
+
+def get_enabled_items(items):
+	if not items:
+		return set()
+	return set(frappe.get_all("Item", {"name": ["in", items], "disabled": 0}, pluck="name"))
+
+
+def is_billable_medication_request(request, billable_links, enabled_items):
+	if not request.medication_item:
+		return False
+	if request.medication:
+		return (request.medication, request.medication_item) in billable_links
+	return request.medication_item in enabled_items
+
+
+def get_drug_invoice_row(medication_request):
+	description = ""
+	if medication_request.dosage and medication_request.period:
+		description = _("{0} for {1}").format(medication_request.dosage, medication_request.period)
+	return {
+		"reference_type": "Medication Request",
+		"reference_name": medication_request.name,
+		"drug_code": medication_request.medication_item,
+		"quantity": get_billable_drug_qty(medication_request),
+		"description": description,
+	}
+
+
+def get_billable_drug_qty(medication_request):
+	quantity = flt(medication_request.quantity)
+	qty_invoiced = flt(medication_request.qty_invoiced)
+	if not medication_request.number_of_repeats_allowed:
+		return quantity - qty_invoiced
+	if medication_request.total_dispensable_quantity >= quantity + qty_invoiced:
+		return quantity
+	return medication_request.total_dispensable_quantity - qty_invoiced
 
 
 @frappe.whitelist()
