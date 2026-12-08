@@ -1264,3 +1264,8 @@ def get_observations_for_medical_record(observation, parent_observation=None):
 			out_data.append(obs_dict)
 
 	return out_data
+
+
+def on_doctype_update():
+	frappe.db.add_index("Observation", ["reference_doctype", "reference_docname"])
+	frappe.db.add_index("Observation", ["patient", "observation_template"])

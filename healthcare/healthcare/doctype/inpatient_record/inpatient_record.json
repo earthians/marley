@@ -107,6 +107,7 @@
    "label": "Patient",
    "options": "Patient",
    "reqd": 1,
+   "search_index": 1,
    "set_only_once": 1
   },
   {
@@ -193,7 +194,8 @@
    "in_list_view": 1,
    "label": "Status",
    "options": "Admission Scheduled\nAdmitted\nDischarge Scheduled\nDischarged\nCancelled",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "default": "Today",
@@ -625,7 +627,7 @@
    "link_fieldname": "inpatient_record"
   }
  ],
- "modified": "2026-08-24 17:03:29.239365",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Inpatient Record",
