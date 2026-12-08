@@ -4,6 +4,7 @@
 import json
 
 import frappe
+from frappe.share import add_docshare
 
 from healthcare.controllers.service_request_controller import set_request_status
 from healthcare.healthcare.api.patient_portal import (
@@ -65,6 +66,7 @@ from healthcare.healthcare.doctype.treatment_counselling.treatment_counselling i
 from healthcare.healthcare.page.patient_history.patient_history import get_feed, get_feed_for_dt
 from healthcare.healthcare.page.patient_progress import patient_progress
 from healthcare.healthcare.utils import (
+	get_drugs_to_invoice,
 	get_healthcare_services_to_invoice,
 	get_patient_vitals,
 	render_doc_as_html,
@@ -78,6 +80,7 @@ PHYSICIAN = "gp@marleyhealth.io"  # a Physician from the healthcare test fixture
 NURSE = "nurse@marleyhealth.io"
 LAB_USER = "lab_permissions@marleyhealth.io"  # may submit a Lab Test, but has no access to its request
 PORTAL_USER = "portal_patient@marleyhealth.io"
+BILLING = "billing@marleyhealth.io"  # may invoice and list Medication Requests, has no role on Patient
 
 
 def stored(doctype, **fields):
@@ -401,7 +404,7 @@ class TestMedicationRequestCreation(WhitelistPermissionTestCase):
 
 
 class TestBillableServices(WhitelistPermissionTestCase):
-	"""The Sales Invoice "Get Items From > Healthcare Services" endpoint."""
+	"""The Sales Invoice "Get Items From > Healthcare Services / Prescriptions" endpoints."""
 
 	def setUp(self):
 		super().setUp()
@@ -417,6 +420,45 @@ class TestBillableServices(WhitelistPermissionTestCase):
 				self.customer,
 				self.company,
 			)
+
+	def test_billable_services_link_the_customer_for_a_permitted_user(self):
+		frappe.db.set_value("Patient", self.patient, "customer", None)
+
+		get_healthcare_services_to_invoice(self.patient, self.customer, self.company, link_customer=True)
+
+		self.assertEqual(frappe.db.get_value("Patient", self.patient, "customer"), self.customer)
+
+	def test_billable_drugs_need_sales_invoice_create(self):
+		with self.set_user(PHYSICIAN):  # may read the patient, but cannot invoice
+			self.assertRaises(frappe.PermissionError, get_drugs_to_invoice, self.patient, self.company)
+
+	def test_billable_drugs_need_read_on_the_patient(self):
+		with self.set_user(BILLING):  # may invoice, but cannot read the patient
+			self.assertRaises(frappe.PermissionError, get_drugs_to_invoice, self.patient, self.company)
+
+	def test_billable_drugs_need_write_on_the_patient_to_link_a_customer(self):
+		frappe.db.set_value("Patient", self.patient, "customer", None)
+		add_docshare("Patient", self.patient, BILLING, read=1, write=0)
+
+		with self.set_user(BILLING):
+			get_drugs_to_invoice(self.patient, self.company)  # reading the shared patient is enough
+			self.assertRaises(
+				frappe.PermissionError,
+				get_drugs_to_invoice,
+				self.patient,
+				self.company,
+				self.customer,
+				link_customer=True,
+			)
+
+		self.assertIsNone(frappe.db.get_value("Patient", self.patient, "customer"))
+
+	def test_billable_drugs_link_the_customer_for_a_permitted_user(self):
+		frappe.db.set_value("Patient", self.patient, "customer", None)
+
+		get_drugs_to_invoice(self.patient, self.company, self.customer, link_customer=True)
+
+		self.assertEqual(frappe.db.get_value("Patient", self.patient, "customer"), self.customer)
 
 
 class TestClinicalProcedureEndpoints(WhitelistPermissionTestCase):
