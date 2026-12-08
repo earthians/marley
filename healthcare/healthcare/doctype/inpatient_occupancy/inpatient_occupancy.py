@@ -80,6 +80,23 @@ def is_within_discharge_allowance(occupancy, unbilled_qty):
 	return not occupancy.check_out and bool(flt(occupancy.billed_qty)) and unbilled_qty <= 1
 
 
+def close_at_discharge(occupancy):
+	"""The minutes after the discharge bill are waived; more than the allowance stays billable."""
+	unit_type = get_rent_unit_type(occupancy)
+	if not unit_type:
+		return
+	unbilled_qty = get_unbilled_qty(occupancy, unit_type)
+	if is_within_discharge_allowance(occupancy, unbilled_qty):
+		occupancy.invoiced = 1
+		occupancy.waived_qty = unbilled_qty
+
+
+def get_waived_qty(occupancy, unit_type, billed_qty, invoiced):
+	if not (invoiced and unit_type):
+		return 0
+	return get_unbilled_qty(occupancy, unit_type, billed_qty)
+
+
 def get_valid_coverage(occupancy, company, for_update=False):
 	"""The stay's insurance approval, while it can still be billed."""
 	if not occupancy.insurance_coverage:
@@ -249,12 +266,15 @@ def record_occupancy_invoice(occupancy_name, qty):
 
 	unit_type = get_rent_unit_type(occupancy)
 	billed_qty = flt(occupancy.billed_qty)
+	fully_billed = bool(unit_type and is_fully_billed(occupancy, unit_type, billed_qty))
+	invoiced = fully_billed or bool(occupancy.invoiced and flt(qty) > 0)
 	frappe.db.set_value(
 		"Inpatient Occupancy",
 		occupancy_name,
 		{
 			"billed_until": get_billed_until(occupancy, unit_type, billed_qty) if unit_type else None,
-			"invoiced": bool(unit_type and is_fully_billed(occupancy, unit_type, billed_qty)),
+			"invoiced": invoiced,
+			"waived_qty": get_waived_qty(occupancy, unit_type, billed_qty, invoiced),
 		},
 	)
 	touch_inpatient_record(occupancy.parent)
