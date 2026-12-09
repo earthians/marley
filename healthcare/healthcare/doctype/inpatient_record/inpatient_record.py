@@ -140,20 +140,26 @@ class InpatientRecord(Document):
 	def validate_already_scheduled_or_admitted(self):
 		inpatient_record = frappe.qb.DocType("Inpatient Record")
 
-		ip_record = (
+		open_records = (
 			frappe.qb.from_(inpatient_record)
 			.select(inpatient_record.name, inpatient_record.status)
 			.where(inpatient_record.status.isin(["Admission Scheduled", "Admitted", "Discharge Scheduled"]))
 			.where(inpatient_record.name != self.name)
 			.where(inpatient_record.patient == self.patient)
+			.limit(1)
 		).run(as_dict=True)
 
-		if ip_record:
-			msg = _(
-				(f"Already {ip_record[0].status} Patient {self.patient} with Inpatient Record ")
-				+ f""" <b><a href="/app/Form/Inpatient Record/{ip_record[0].name}">{ip_record[0].name}</a></b>"""
+		if open_records:
+			frappe.throw(self.get_open_record_message(open_records[0]), title=_("Already Admitted"))
+
+	def get_open_record_message(self, open_record):
+		if frappe.has_permission("Inpatient Record", "read", open_record.name):
+			return _("Patient {0} already has Inpatient Record {1} with status {2}").format(
+				self.patient, get_link_to_form("Inpatient Record", open_record.name), _(open_record.status)
 			)
-			frappe.throw(msg)
+		return _("Patient {0} already has an Inpatient Record with status {1}").format(
+			self.patient, _(open_record.status)
+		)
 
 	@frappe.whitelist()
 	def admit(
