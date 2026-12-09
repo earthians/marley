@@ -656,6 +656,7 @@ let transfer_for_procedure_dialog = function (frm) {
 var schedule_discharge = function (frm) {
 	var dialog = new frappe.ui.Dialog({
 		title: "Inpatient Discharge",
+		size: "large",
 		fields: [
 			{
 				fieldtype: "Link",
@@ -712,7 +713,6 @@ var schedule_discharge = function (frm) {
 	});
 
 	dialog.show();
-	dialog.$wrapper.find(".modal-dialog").css("width", "800px");
 };
 
 let cancel_ip_order = function (frm) {
