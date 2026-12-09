@@ -78,8 +78,9 @@ class TestObservationStock(HealthcareTestSuite):
 
 		self.assertEqual(get_service_unit_type(template.name, request), "_Test Consumables Ultrasound")
 		new_observation(template, service_request=request, service_unit=ultrasound)
+		second_request = service_request_for(template, "_Test Consumables Ultrasound")
 		with self.assertRaises(frappe.ValidationError):
-			new_observation(template, service_request=request, service_unit=analyser)
+			new_observation(template, service_request=second_request, service_unit=analyser)
 
 	def test_an_automatic_warehouse_follows_a_newly_chosen_unit(self):
 		frappe.db.set_value("Company", "_Test Company", "default_warehouse", WAREHOUSE)

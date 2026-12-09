@@ -62,7 +62,8 @@
    "in_list_view": 1,
    "label": "Patient",
    "options": "Patient",
-   "reqd": 1
+   "reqd": 1,
+   "search_index": 1
   },
   {
    "fetch_from": "patient.sex",
@@ -142,6 +143,7 @@
    "label": "Therapy Plan",
    "options": "Therapy Plan",
    "reqd": 1,
+   "search_index": 1,
    "set_only_once": 1
   },
   {
@@ -286,7 +288,7 @@
    "link_fieldname": "reference_name"
   }
  ],
- "modified": "2026-06-17 18:11:51.318190",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Therapy Session",

@@ -701,6 +701,84 @@ class TestObservation(HealthcareTestSuite):
 
 		self.assertEqual(observation.result, "12-15")
 
+	def test_an_observation_recorded_by_hand_links_its_open_service_request(self):
+		service_request = order_observation()
+		self.assertEqual(service_request, record_observation().service_request)
+
+	def test_a_recorded_service_request_is_not_linked_again(self):
+		service_request = order_observation()
+		record_observation()
+
+		second_observation = record_observation()
+		self.assertFalse(second_observation.service_request)
+		self.assertFalse(message_titles())
+		self.assertEqual(1, frappe.db.count("Observation", {"service_request": service_request}))
+
+	def test_two_open_service_requests_are_not_guessed_but_warned(self):
+		order_observation()
+		order_observation()
+
+		observation = record_observation()
+		self.assertFalse(observation.service_request)
+		self.assertIn("Service Request Not Linked", message_titles())
+
+	def test_an_observation_keeps_the_service_request_it_was_given(self):
+		first_service_request = order_observation()
+		second_service_request = order_observation()
+		self.assertEqual(second_service_request, record_observation(second_service_request).service_request)
+		self.assertEqual(first_service_request, record_observation().service_request)
+
+	def test_an_observation_from_an_invoice_is_not_linked_to_an_open_service_request(self):
+		self.enable_observation_on_invoice_submit()
+		order_observation()
+		sales_invoice = invoice_item("_Test Observation Order Patient", "_Test Observation without Sample")
+		self.assertFalse(
+			frappe.db.get_value("Observation", {"sales_invoice": sales_invoice.name}, "service_request")
+		)
+
+	def test_a_recorded_service_request_cannot_be_chosen_again(self):
+		service_request = order_observation()
+		record_observation()
+		self.assertRaises(frappe.ValidationError, record_observation, service_request)
+
+	def test_a_service_request_of_another_patient_cannot_be_chosen(self):
+		encounter = create_patient_encounter("_Test Patient", "_Test Observation without Sample")
+		service_request = frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
+		self.assertRaises(frappe.ValidationError, record_observation, service_request)
+
+	def test_approving_a_linked_observation_approves_its_order_report(self):
+		service_request = order_observation()
+		observation = record_observation()
+		encounter = frappe.db.get_value("Service Request", service_request, "order_group")
+		report = {"ref_doctype": "Patient Encounter", "docname": encounter}
+		self.assertTrue(frappe.db.exists("Diagnostic Report", report))
+
+		observation.result = "5"
+		observation.save()
+		set_observation_status(observation.name, "Approved")
+		self.assertEqual("Approved", frappe.db.get_value("Diagnostic Report", report, "status"))
+
+	def test_a_linked_observation_cannot_move_to_another_patient(self):
+		order_observation()
+		observation = record_observation()
+		observation.patient = "_Test Patient"
+		self.assertRaises(frappe.ValidationError, observation.save)
+
+	def test_a_linked_observation_cannot_move_to_another_company(self):
+		order_observation()
+		observation = record_observation()
+		observation.company = "_Test Company 2"
+		self.assertRaises(frappe.ValidationError, observation.save)
+
+	def test_a_panel_recorded_by_hand_leaves_its_order_to_create_the_components(self):
+		panel = "_Test Observation Grouped without Sample"
+		encounter = create_patient_encounter("_Test Observation Order Patient", panel)
+		service_request = frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
+		self.assertFalse(record_observation(observation_template=panel).service_request)
+
+		ordered_panel, _doctype = make_observation(service_request)
+		self.assertTrue(frappe.db.exists("Observation", {"parent_observation": ordered_panel}))
+
 	def create_lab_observation(self, patient, observation_template, result, data_type="Quantity"):
 		observation = frappe.get_doc(
 			{
@@ -846,3 +924,30 @@ def create_patient_encounter(patient, observation_template):
 
 	patient_encounter.submit()
 	return patient_encounter
+
+
+def order_observation():
+	"""No other suite orders for this patient, so its only open Service Requests are the test's."""
+	encounter = create_patient_encounter(
+		"_Test Observation Order Patient", "_Test Observation without Sample"
+	)
+	return frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
+
+
+def record_observation(service_request=None, observation_template="_Test Observation without Sample"):
+	frappe.clear_messages()
+	observation = frappe.new_doc("Observation")
+	observation.update(
+		{
+			"patient": "_Test Observation Order Patient",
+			"observation_template": observation_template,
+			"company": "_Test Company",
+			"service_request": service_request,
+		}
+	)
+	observation.insert()
+	return observation
+
+
+def message_titles():
+	return [message.get("title") for message in frappe.get_message_log()]

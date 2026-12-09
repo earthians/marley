@@ -16,6 +16,7 @@
   "collect_registration_fee",
   "registration_item",
   "registration_fee",
+  "allow_zero_rate_billing",
   "show_payment_popup",
   "enable_free_follow_ups",
   "max_visits",
@@ -295,6 +296,13 @@
    "fieldname": "show_payment_popup",
    "fieldtype": "Check",
    "label": "Show Payment Prompt in Appointment"
+  },
+  {
+   "default": "0",
+   "description": "Accept a consulting charge of zero as a free consultation and bill it at zero rate. A zero charge set with a service item on the Practitioner overrides the Appointment Type charge. Leave the item empty to use the Appointment Type charge.",
+   "fieldname": "allow_zero_rate_billing",
+   "fieldtype": "Check",
+   "label": "Allow Zero Rate Billing"
   },
   {
    "default": "0",
@@ -665,7 +673,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-03 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Healthcare Settings",

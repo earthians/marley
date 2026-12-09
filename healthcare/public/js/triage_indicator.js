@@ -38,7 +38,8 @@ healthcare.emergency.show_triage = function (frm) {
 				return;
 			}
 			const color = triage.color || "#a6b1b9";
-			frm.dashboard.set_headline(
+			frm.$triage_banner?.remove();
+			frm.$triage_banner = frm.dashboard.set_headline(
 				`<span style="display:inline-flex;align-items:center;gap:8px">
 					<span style="width:12px;height:12px;border-radius:50%;background:${color}"></span>
 					<b>${__("Triage")}: ${frappe.utils.escape_html(triage.triage_level)}</b>

@@ -5,9 +5,9 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt, today
+from frappe.utils import today
 
-from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
+from erpnext.accounts.party import get_party_details
 
 from healthcare.healthcare.utils import validate_nursing_tasks, validate_sessions
 
@@ -113,6 +113,11 @@ def make_therapy_session(
 	therapy_session.therapy_plan = therapy_plan
 	therapy_session.company = company
 	therapy_session.patient = patient
+	frappe.has_permission("Patient", "read", patient, throw=True)
+	therapy_session.inpatient_record, therapy_session.inpatient_status = frappe.db.get_value(
+		"Patient", patient, ["inpatient_record", "inpatient_status"]
+	)
+	therapy_session.patient_age = frappe.get_cached_doc("Patient", patient).get_age()
 	therapy_session.practitioner = practitioner
 	therapy_session.department = (
 		frappe.get_cached_value("Healthcare Practitioner", practitioner, "department") if practitioner else ""
@@ -152,34 +157,17 @@ def make_sales_invoice(reference_name: str, patient: str, company: str, therapy_
 	si.company = company
 	si.patient = patient
 	si.customer = frappe.db.get_value("Patient", patient, "customer")
+	frappe.has_permission("Therapy Plan", "read", reference_name, throw=True)
+	si.ref_practitioner = frappe.db.get_value("Therapy Plan", reference_name, "practitioner")
+	si.selling_price_list = get_party_details(
+		si.customer, company=company, price_list=si.selling_price_list, doctype=si.doctype
+	).get("selling_price_list")
 
 	item = frappe.db.get_value("Therapy Plan Template", therapy_plan_template, "linked_item")
-	price_list, price_list_currency = frappe.db.get_values(
-		"Price List", {"selling": 1}, ["name", "currency"]
-	)[0]
-	ctx: ItemDetailsCtx = ItemDetailsCtx(
-		{
-			"doctype": "Sales Invoice",
-			"item_code": item,
-			"company": company,
-			"customer": si.customer,
-			"selling_price_list": price_list,
-			"price_list_currency": price_list_currency,
-			"currency": price_list_currency,
-			"plc_conversion_rate": 1.0,
-			"conversion_rate": 1.0,
-		}
+	si.append(
+		"items",
+		{"item_code": item, "qty": 1, "reference_dt": "Therapy Plan", "reference_dn": reference_name},
 	)
-
-	item_line = si.append("items", {})
-	item_details = get_item_details(ctx)
-	item_line.item_code = item
-	item_line.qty = 1
-	item_line.rate = item_details.price_list_rate
-	item_line.amount = flt(item_line.rate) * flt(item_line.qty)
-	item_line.reference_dt = "Therapy Plan"
-	item_line.reference_dn = reference_name
-	item_line.description = item_details.description
-
-	si.set_missing_values(for_validate=True)
+	si.set_missing_values()
+	si.calculate_taxes_and_totals()
 	return si

@@ -234,11 +234,13 @@ frappe.ui.form.on("Therapy Session", {
 });
 
 let calculate_age = function (birth) {
-	let ageMS = Date.parse(Date()) - Date.parse(birth);
-	let age = new Date();
-	age.setTime(ageMS);
-	let years = age.getFullYear() - 1970;
-	return `${years} ${__("Years(s)")} ${age.getMonth()} ${__(
-		"Month(s)",
-	)} ${age.getDate()} ${__("Day(s)")}`;
+	const birth_date = moment(birth, "YYYY-MM-DD", true);
+	const today = moment(frappe.datetime.get_today(), "YYYY-MM-DD", true);
+	const total_months = today.diff(birth_date, "months");
+	const years = Math.floor(total_months / 12);
+	const months = total_months % 12;
+	const days = today.diff(birth_date.add(total_months, "months"), "days");
+	return `${years} ${__("Years(s)")} ${months} ${__("Month(s)")} ${days} ${__(
+		"Day(s)",
+	)}`;
 };

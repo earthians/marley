@@ -115,20 +115,6 @@ class NursingTask(Document):
 			options = {key: value for (key, value) in options.items() if value}
 			frappe.get_doc(options).insert()
 
-	@classmethod
-	def cancel_nursing_tasks(cls, dt, dn):
-		tasks = frappe.db.get_all(
-			"Nursing Task",
-			filters={
-				"reference_doctype": dt,
-				"reference_document": dn,
-				"status": ["!=", "Completed", "Cancelled"],
-			},
-		)
-
-		for task in tasks:
-			frappe.get_doc("Nursing Task", task).cancel()
-
 
 @frappe.whitelist()
 def create_nursing_tasks_from_template(
@@ -139,3 +125,7 @@ def create_nursing_tasks_from_template(
 
 	start_time = start_time or now_datetime()
 	NursingTask.create_nursing_tasks_from_template(template, doc, start_time, post_event)
+
+
+def on_doctype_update():
+	frappe.db.add_index("Nursing Task", ["status", "requested_start_time"])

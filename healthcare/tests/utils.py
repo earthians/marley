@@ -39,6 +39,7 @@ class BootStrapTestData:
 		self.make_exercise_types()
 		self.make_therapy_types()
 		self.make_therapy_plan_templates()
+		self.make_therapy_package_prices()
 		self.make_medication_classes()
 		self.make_medications()
 		self.make_treatment_plan_templates()
@@ -244,6 +245,52 @@ class BootStrapTestData:
 			},
 		]
 		self.make_records(["plan_name"], records)
+
+	def make_therapy_package_prices(self):
+		price_lists = [
+			{
+				"doctype": "Price List",
+				"price_list_name": "_Test Therapy Package Prices",
+				"currency": "INR",
+				"selling": 1,
+			},
+			{
+				"doctype": "Price List",
+				"price_list_name": "_Test Therapy Package Prices 2",
+				"currency": "INR",
+				"selling": 1,
+			},
+		]
+		self.make_records(["price_list_name"], price_lists)
+		item_prices = [
+			{
+				"doctype": "Item Price",
+				"item_code": "Complete Rehab",
+				"price_list": "_Test Therapy Package Prices",
+				"price_list_rate": 7500,
+			},
+			{
+				"doctype": "Item Price",
+				"item_code": "Complete Rehab",
+				"price_list": "_Test Therapy Package Prices 2",
+				"price_list_rate": 8500,
+			},
+		]
+		self.make_records(["item_code", "price_list"], item_prices)
+		pricing_rules = [
+			{
+				"doctype": "Pricing Rule",
+				"name": "_Test Therapy Package Discount",
+				"title": "_Test Therapy Package Discount",
+				"apply_on": "Item Code",
+				"items": [{"item_code": "Complete Rehab"}],
+				"selling": 1,
+				"for_price_list": "_Test Therapy Package Prices 2",
+				"rate_or_discount": "Discount Percentage",
+				"discount_percentage": 10,
+			},
+		]
+		self.make_records(["title"], pricing_rules)
 
 	def make_therapy_types(self):
 		records = [
@@ -581,6 +628,21 @@ class BootStrapTestData:
 			},
 			{
 				"doctype": "Appointment Type",
+				"appointment_type": "_Test Appointment Type with Free Items",
+				"allow_booking_for": "Practitioner",
+				"medical_department": "_Test Medical Department",
+				"default_duration": 20,
+				"items": [
+					{
+						"dt": "Medical Department",
+						"dn": "_Test Medical Department",
+						"op_consulting_charge_item": "HLC-SI-001",
+						"op_consulting_charge": 0,
+					},
+				],
+			},
+			{
+				"doctype": "Appointment Type",
 				"appointment_type": "_Test Appointment Type with Items for Department",
 				"allow_booking_for": "Department",
 				"default_duration": 20,
@@ -753,6 +815,16 @@ class BootStrapTestData:
 			},
 			{
 				"doctype": "User",
+				"email": "billing@marleyhealth.io",
+				"first_name": "Billing",
+				"password": "password",
+				"roles": [  # may invoice and list Medication Requests, but has no role on Patient
+					{"doctype": "Has Role", "role": "Accounts User"},
+					{"doctype": "Has Role", "role": "Healthcare Administrator"},
+				],
+			},
+			{
+				"doctype": "User",
 				"email": "lab_approver@marleyhealth.io",
 				"first_name": "approver",
 				"password": "password",
@@ -772,6 +844,33 @@ class BootStrapTestData:
 			if missing := roles - set(frappe.get_roles(record["email"])):
 				frappe.get_doc("User", record["email"]).add_roles(*missing)
 		frappe.defaults.set_user_default("company", "_Test Company", "nurse@marleyhealth.io")
+		self.make_portal_users()
+
+	def make_portal_users(self):
+		records = [
+			{
+				"doctype": "User",
+				"name": "portal-patient-user",
+				"email": "portal_id_patient@marleyhealth.io",
+				"first_name": "portal_patient",
+				"user_type": "Website User",
+				"send_welcome_email": 0,
+			},
+			{
+				"doctype": "User",
+				"name": "portal-other-user",
+				"email": "portal_id_other@marleyhealth.io",
+				"first_name": "portal_other",
+				"user_type": "Website User",
+				"send_welcome_email": 0,
+			},
+		]
+		for record in records:
+			if frappe.db.exists("User", record["name"]):
+				continue
+			user = frappe.get_doc(record)
+			user.flags.random_id = True
+			user.insert(set_name=record["name"], ignore_permissions=True)
 
 	def make_module_profiles(self):
 		records = [
@@ -865,11 +964,34 @@ class BootStrapTestData:
 			},
 			{
 				"doctype": "Patient",
+				"name": "_Test Observation Order Patient",
+				"first_name": "_Test Observation Order Patient",
+				"sex": "Female",
+				"customer_group": "Individual",
+			},
+			{
+				"doctype": "Patient",
 				"name": "_Test Allergic Patient",
 				"first_name": "_Test Allergic Patient",
 				"sex": "Female",
 				"customer_group": "Individual",
 				"allergies": "Latex",
+			},
+			{
+				"doctype": "Patient",
+				"name": "_Test Bed Rent Patient",
+				"first_name": "_Test Bed Rent Patient",
+				"sex": "Female",
+				"customer_group": "Individual",
+			},
+			{
+				"doctype": "Patient",
+				"name": "_Test Portal Patient",
+				"first_name": "_Test Portal Patient",
+				"sex": "Female",
+				"customer_group": "Individual",
+				"email": "portal_id_patient@marleyhealth.io",
+				"user_id": "portal-patient-user",
 			},
 		]
 		self.make_records(["name"], records)

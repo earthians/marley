@@ -14,6 +14,8 @@ from frappe.utils import get_link_to_form
 
 from erpnext.accounts.party import validate_party_accounts
 
+from healthcare.healthcare.utils import is_charge_configured
+
 
 class HealthcarePractitioner(Document):
 	def onload(self):
@@ -40,7 +42,7 @@ class HealthcarePractitioner(Document):
 				self.inpatient_visit_charge_item,
 				"Configure a service Item for Inpatient Consulting Charge Item",
 			)
-			if not self.inpatient_visit_charge:
+			if not is_charge_configured(self.inpatient_visit_charge):
 				frappe.throw(
 					_(
 						"Inpatient Consulting Charge is mandatory if you are setting Inpatient Consulting Charge Item"
@@ -53,7 +55,7 @@ class HealthcarePractitioner(Document):
 				self.op_consulting_charge_item,
 				"Configure a service Item for Outpatient Consulting Charge Item",
 			)
-			if not self.op_consulting_charge:
+			if not is_charge_configured(self.op_consulting_charge):
 				frappe.throw(
 					_(
 						"Outpatient Consulting Charge is mandatory if you are setting Outpatient Consulting Charge Item"
@@ -77,10 +79,8 @@ class HealthcarePractitioner(Document):
 			frappe.permissions.add_user_permission("Healthcare Practitioner", self.name, self.user_id)
 
 	def set_full_name(self):
-		if self.last_name:
-			self.practitioner_name = f"{self.first_name} {self.last_name}"
-		else:
-			self.practitioner_name = self.first_name
+		name_parts = (self.first_name, self.middle_name, self.last_name)
+		self.practitioner_name = " ".join(part for part in name_parts if part)
 
 	def validate_practitioner_schedules(self):
 		for practitioner_schedule in self.practitioner_schedules:
