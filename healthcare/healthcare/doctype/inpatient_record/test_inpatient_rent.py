@@ -16,12 +16,17 @@ from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	get_pending_invoices,
 	patient_leave_service_unit,
 	schedule_discharge,
+	schedule_inpatient,
 	transfer_patient,
 )
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import (
 	admit_inpatient,
+	create_inpatient,
 	get_healthcare_service_unit,
 	setup_inpatient_settings,
+)
+from healthcare.healthcare.doctype.treatment_counselling.test_treatment_counselling import (
+	create_patient_encounter,
 )
 from healthcare.healthcare.utils import get_inpatient_services_to_invoice, set_invoiced
 from healthcare.patches.v16_0 import set_billed_qty_on_inpatient_occupancy
@@ -235,6 +240,46 @@ class TestInpatientRent(HealthcareTestSuite):
 				get_datetime("2026-11-12 14:00:00"),
 				frappe.db.get_value("Inpatient Record", record.name, "discharge_datetime"),
 			)
+
+	def test_an_admission_cannot_be_ordered_for_a_past_date(self):
+		with freeze_time("2026-11-12 08:00:00"):
+			encounter = create_patient_encounter("_Test Bed Rent Patient")
+			order = {
+				"patient": "_Test Bed Rent Patient",
+				"admission_encounter": encounter.name,
+				"company": encounter.company,
+				"admission_ordered_for": "2026-11-11",
+			}
+			with self.assertRaises(frappe.ValidationError):
+				schedule_inpatient(order)
+
+			schedule_inpatient({**order, "admission_ordered_for": "2026-11-12"})
+			self.assertEqual(
+				getdate("2026-11-12"),
+				frappe.db.get_value(
+					"Inpatient Record", {"admission_encounter": encounter.name}, "admission_ordered_for"
+				),
+			)
+
+	def test_a_patient_cannot_be_admitted_or_moved_later_than_now(self):
+		service_unit = get_healthcare_service_unit()
+		with freeze_time("2026-11-12 08:00:00"):
+			record = create_inpatient("_Test Bed Rent Patient")
+			record.expected_length_of_stay = 0
+			record.save(ignore_permissions=True)
+			with self.assertRaises(frappe.ValidationError):
+				record.admit(service_unit, "2026-11-12 08:01:00")
+
+			record.admit(service_unit, "2026-11-12 07:00:00")
+			with self.assertRaises(frappe.ValidationError):
+				record.transfer(None, "2026-11-12 08:01:00", leave_from=service_unit)
+			with self.assertRaises(frappe.ValidationError):
+				record.transfer(service_unit, "2026-11-12 08:01:00")
+
+		self.assertEqual(
+			get_datetime("2026-11-12 07:00:00"),
+			frappe.db.get_value("Inpatient Record", record.name, "admitted_datetime"),
+		)
 
 	def test_the_upgrade_shares_rent_billed_before_it_across_the_stays(self):
 		with freeze_time("2026-11-12 08:00:00"):
