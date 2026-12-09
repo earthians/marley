@@ -351,6 +351,17 @@ class TestInpatientRent(HealthcareTestSuite):
 			"Discharge Scheduled", frappe.db.get_value("Inpatient Record", record.name, "status")
 		)
 
+	def test_the_open_stay_is_named_only_to_a_user_who_can_read_it(self):
+		with freeze_time("2026-11-12 08:00:00"):
+			record = admit_at("2026-11-12 07:00:00")
+			with self.assertRaises(frappe.ValidationError) as reader:
+				create_inpatient("_Test Bed Rent Patient").insert(ignore_permissions=True)
+			with self.set_user("Guest"), self.assertRaises(frappe.ValidationError) as stranger:
+				create_inpatient("_Test Bed Rent Patient").insert(ignore_permissions=True)
+
+		self.assertIn(record.name, str(reader.exception))
+		self.assertNotIn(record.name, str(stranger.exception))
+
 	def test_the_upgrade_shares_rent_billed_before_it_across_the_stays(self):
 		with freeze_time("2026-11-12 08:00:00"):
 			record = admit_in_two_stays()
