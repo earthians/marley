@@ -82,9 +82,15 @@ class Observation(Document):
 			or self.has_component
 		)
 
+	def needs_sample(self):
+		return frappe.get_cached_value(
+			"Observation Template", self.observation_template, "sample_collection_required"
+		)
+
 	def link_service_request(self):
-		"""An ordered test recorded with New Observation is otherwise billed twice."""
-		if self.service_request or not self.is_recorded_by_hand():
+		"""An ordered test recorded with New Observation is otherwise billed twice.
+		A sample test is left to its order, which collects the sample."""
+		if self.service_request or not self.is_recorded_by_hand() or self.needs_sample():
 			return
 
 		service_requests = get_unrecorded_service_requests(self)

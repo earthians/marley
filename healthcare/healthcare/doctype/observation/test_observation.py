@@ -778,6 +778,21 @@ class TestObservation(HealthcareTestSuite):
 		ordered_panel, _doctype = make_observation(service_request)
 		self.assertTrue(frappe.db.exists("Observation", {"parent_observation": ordered_panel}))
 
+	def test_creating_an_observation_from_a_recorded_service_request_opens_the_recorded_one(self):
+		service_request = order_observation()
+		observation = record_observation()
+
+		self.assertEqual((observation.name, "Observation", "New"), make_observation(service_request))
+		self.assertEqual(1, frappe.db.count("Observation", {"service_request": service_request}))
+
+	def test_a_sample_test_recorded_by_hand_leaves_its_order_to_collect_the_sample(self):
+		service_request = order_observation("_Test Observation with Sample")
+		self.assertFalse(
+			record_observation(observation_template="_Test Observation with Sample").service_request
+		)
+
+		self.assertEqual("Sample Collection", make_observation(service_request)[1])
+
 	def create_lab_observation(self, patient, observation_template, result, data_type="Quantity"):
 		observation = frappe.get_doc(
 			{
@@ -925,11 +940,9 @@ def create_patient_encounter(patient, observation_template):
 	return patient_encounter
 
 
-def order_observation():
+def order_observation(observation_template="_Test Observation without Sample"):
 	"""No other suite orders for this patient, so its only open Service Requests are the test's."""
-	encounter = create_patient_encounter(
-		"_Test Observation Order Patient", "_Test Observation without Sample"
-	)
+	encounter = create_patient_encounter("_Test Observation Order Patient", observation_template)
 	return frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
 
 
