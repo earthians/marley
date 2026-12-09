@@ -9,16 +9,10 @@ frappe.ui.form.on("Patient Encounter", {
 			["Admission Scheduled", "Admitted"].includes(frm.doc.inpatient_status)
 		) {
 			frappe.db
-				.get_value("Inpatient Record", frm.doc.inpatient_record, [
-					"admission_encounter",
-					"status",
-				])
+				.get_value("Inpatient Record", frm.doc.inpatient_record, "status")
 				.then(r => {
 					if (r.message) {
-						if (
-							r.message.admission_encounter == frm.doc.name &&
-							r.message.status == "Admission Scheduled"
-						) {
+						if (r.message.status == "Admission Scheduled") {
 							frm.add_custom_button(__("Cancel Admission"), function () {
 								cancel_ip_order(frm);
 							});
