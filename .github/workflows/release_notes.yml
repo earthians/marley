@@ -29,9 +29,27 @@ jobs:
     steps:
     - name: Update notes
       run: |
-        NEW_NOTES=$(gh api --method POST -H "Accept: application/vnd.github+json"  /repos/earthians/marley/releases/generate-notes  -f tag_name=$RELEASE_TAG | jq -r '.body' | sed  -E '/^\* (chore|ci|test|docs|style)/d' )
-        RELEASE_ID=$(gh api -H "Accept: application/vnd.github+json" /repos/earthians/marley/releases/tags/$RELEASE_TAG | jq -r '.id')
-        gh api --method PATCH -H "Accept: application/vnd.github+json" /repos/earthians/marley/releases/$RELEASE_ID -f body="$NEW_NOTES"
+        set -euo pipefail
+
+        CHANGELOG=$(
+          gh api --method POST /repos/earthians/marley/releases/generate-notes \
+            -f tag_name="$RELEASE_TAG" --jq '.body' |
+            sed -n '/^\*\*Full Changelog\*\*: /p'
+        )
+        if [[ -z "$CHANGELOG" ]]; then
+          exit 0
+        fi
+
+        RELEASE=$(gh api "/repos/earthians/marley/releases/tags/$RELEASE_TAG")
+        CURRENT_BODY=$(jq -r '.body // ""' <<< "$RELEASE")
+        if [[ "$CURRENT_BODY" == *"$CHANGELOG"* ]]; then
+          exit 0
+        fi
+
+        RELEASE_ID=$(jq -er '.id' <<< "$RELEASE")
+        NEW_BODY=$(printf '%s\n\n%s' "$CURRENT_BODY" "$CHANGELOG")
+        gh api --method PATCH "/repos/earthians/marley/releases/$RELEASE_ID" \
+          -f body="$NEW_BODY" --silent
 
       env:
         GH_TOKEN: ${{ github.token }}
