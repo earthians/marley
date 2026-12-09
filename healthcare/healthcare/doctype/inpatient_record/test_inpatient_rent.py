@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
-from frappe.utils import get_datetime
+from frappe.utils import get_datetime, getdate
 
 from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import get_unbilled_qty
 from healthcare.healthcare.doctype.inpatient_occupancy.legacy_rent import set_billed_qty
@@ -16,12 +16,18 @@ from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	get_pending_invoices,
 	patient_leave_service_unit,
 	schedule_discharge,
+	schedule_inpatient,
+	set_ip_order_cancelled,
 	transfer_patient,
 )
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import (
 	admit_inpatient,
+	create_inpatient,
 	get_healthcare_service_unit,
 	setup_inpatient_settings,
+)
+from healthcare.healthcare.doctype.treatment_counselling.test_treatment_counselling import (
+	create_patient_encounter,
 )
 from healthcare.healthcare.utils import get_inpatient_services_to_invoice, set_invoiced
 from healthcare.patches.v16_0 import set_billed_qty_on_inpatient_occupancy
@@ -211,6 +217,150 @@ class TestInpatientRent(HealthcareTestSuite):
 			invoice("Inpatient Record Item", legacy_row.name, 0.25)
 			self.assertEqual([], rent_to_bill(record))
 			self.assertEqual([(1, 0.25)], closed_and_waived(record))
+
+	def test_discharge_keeps_when_it_was_ordered_and_when_it_happened(self):
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		with freeze_time("2026-11-12 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			order = {
+				"patient": record.patient,
+				"discharge_ordered_date": "2026-11-01",
+				"discharge_ordered_datetime": "2026-11-01 08:00:00",
+				"discharge_datetime": "2026-11-01 09:00:00",
+			}
+			schedule_discharge(frappe.as_json(order))
+			fields = ["discharge_ordered_date", "discharge_ordered_datetime", "discharge_datetime"]
+			self.assertEqual(
+				(getdate("2026-11-12"), get_datetime("2026-11-12 08:00:00"), None),
+				frappe.db.get_value("Inpatient Record", record.name, fields),
+			)
+
+		with freeze_time("2026-11-12 14:00:00"):
+			discharge_patient(frappe.get_doc("Inpatient Record", record.name))
+			self.assertEqual(
+				get_datetime("2026-11-12 14:00:00"),
+				frappe.db.get_value("Inpatient Record", record.name, "discharge_datetime"),
+			)
+
+	def test_an_admission_cannot_be_ordered_for_a_past_date(self):
+		with freeze_time("2026-11-12 08:00:00"):
+			encounter = create_patient_encounter("_Test Bed Rent Patient")
+			order = {
+				"patient": "_Test Bed Rent Patient",
+				"admission_encounter": encounter.name,
+				"company": encounter.company,
+				"admission_ordered_for": "2026-11-11",
+			}
+			with self.assertRaises(frappe.ValidationError):
+				schedule_inpatient(order)
+
+			schedule_inpatient({**order, "admission_ordered_for": "2026-11-12"})
+			self.assertEqual(
+				getdate("2026-11-12"),
+				frappe.db.get_value(
+					"Inpatient Record", {"admission_encounter": encounter.name}, "admission_ordered_for"
+				),
+			)
+
+	def test_cancelling_an_admission_frees_every_encounter_of_the_stay(self):
+		with freeze_time("2026-11-12 08:00:00"):
+			ordering = create_patient_encounter("_Test Bed Rent Patient")
+			schedule_inpatient(
+				{
+					"patient": "_Test Bed Rent Patient",
+					"admission_encounter": ordering.name,
+					"company": ordering.company,
+				}
+			)
+			record = frappe.db.get_value("Inpatient Record", {"admission_encounter": ordering.name})
+			unrelated = create_patient_encounter("_Test Bed Rent Patient")
+			with self.assertRaises(frappe.ValidationError):
+				set_ip_order_cancelled(record, "Patient chose another hospital", unrelated.name)
+
+			follow_up = create_patient_encounter("_Test Bed Rent Patient")
+			follow_up.db_set({"inpatient_record": record, "inpatient_status": "Admission Scheduled"})
+			set_ip_order_cancelled(record, "Patient chose another hospital", follow_up.name)
+
+		self.assertEqual(
+			(
+				"Cancelled",
+				"Patient chose another hospital",
+				follow_up.name,
+				get_datetime("2026-11-12 08:00:00"),
+			),
+			frappe.db.get_value(
+				"Inpatient Record",
+				record,
+				["status", "reason_for_cancellation", "cancellation_encounter", "cancellation_datetime"],
+			),
+		)
+		for encounter in (ordering.name, follow_up.name):
+			self.assertEqual(
+				(None, None),
+				frappe.db.get_value("Patient Encounter", encounter, ["inpatient_record", "inpatient_status"]),
+			)
+
+	def test_a_patient_cannot_be_admitted_or_moved_later_than_now(self):
+		service_unit = get_healthcare_service_unit()
+		with freeze_time("2026-11-12 08:00:00"):
+			record = create_inpatient("_Test Bed Rent Patient")
+			record.expected_length_of_stay = 0
+			record.save(ignore_permissions=True)
+			with self.assertRaises(frappe.ValidationError):
+				record.admit(service_unit, "2026-11-12 08:01:00")
+
+			record.admit(service_unit, "2026-11-12 07:00:00")
+			with self.assertRaises(frappe.ValidationError):
+				record.transfer(None, "2026-11-12 08:01:00", leave_from=service_unit)
+			with self.assertRaises(frappe.ValidationError):
+				record.transfer(service_unit, "2026-11-12 08:01:00")
+
+		self.assertEqual(
+			get_datetime("2026-11-12 07:00:00"),
+			frappe.db.get_value("Inpatient Record", record.name, "admitted_datetime"),
+		)
+
+	def test_each_step_of_a_stay_needs_the_status_before_it(self):
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		service_unit = get_healthcare_service_unit()
+		discharge_order = frappe.as_json({"patient": "_Test Bed Rent Patient"})
+		with freeze_time("2026-11-12 08:00:00"):
+			record = create_inpatient("_Test Bed Rent Patient")
+			record.expected_length_of_stay = 0
+			record.save(ignore_permissions=True)
+			with self.assertRaises(frappe.ValidationError):
+				schedule_discharge(discharge_order)
+			with self.assertRaises(frappe.ValidationError):
+				record.discharge()
+
+			record.admit(service_unit, "2026-11-12 07:00:00")
+			with self.assertRaises(frappe.ValidationError):
+				record.admit(service_unit, "2026-11-12 07:30:00")
+			with self.assertRaises(frappe.ValidationError):
+				set_ip_order_cancelled(record.name, "Patient chose another hospital")
+
+			schedule_discharge(discharge_order)
+			with self.assertRaises(frappe.ValidationError):
+				create_inpatient("_Test Bed Rent Patient").insert(ignore_permissions=True)
+
+		occupancies = frappe.get_all(
+			"Inpatient Occupancy", {"parent": record.name}, ["check_in"], order_by="idx"
+		)
+		self.assertEqual([get_datetime("2026-11-12 07:00:00")], [row.check_in for row in occupancies])
+		self.assertEqual(
+			"Discharge Scheduled", frappe.db.get_value("Inpatient Record", record.name, "status")
+		)
+
+	def test_the_open_stay_is_named_only_to_a_user_who_can_read_it(self):
+		with freeze_time("2026-11-12 08:00:00"):
+			record = admit_at("2026-11-12 07:00:00")
+			with self.assertRaises(frappe.ValidationError) as reader:
+				create_inpatient("_Test Bed Rent Patient").insert(ignore_permissions=True)
+			with self.set_user("Guest"), self.assertRaises(frappe.ValidationError) as stranger:
+				create_inpatient("_Test Bed Rent Patient").insert(ignore_permissions=True)
+
+		self.assertIn(record.name, str(reader.exception))
+		self.assertNotIn(record.name, str(stranger.exception))
 
 	def test_the_upgrade_shares_rent_billed_before_it_across_the_stays(self):
 		with freeze_time("2026-11-12 08:00:00"):
