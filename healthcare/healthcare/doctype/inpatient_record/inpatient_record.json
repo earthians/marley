@@ -49,6 +49,11 @@
   "chief_complaint",
   "column_break_29",
   "diagnosis",
+  "cancellation_section",
+  "cancellation_encounter",
+  "cancellation_datetime",
+  "column_break_cancellation",
+  "reason_for_cancellation",
   "prescriptions_tab",
   "medication_section",
   "drug_prescription",
@@ -74,6 +79,7 @@
   "btn_transfer",
   "sb_discharge_details",
   "discharge_ordered_date",
+  "discharge_ordered_datetime",
   "discharge_practitioner",
   "discharge_encounter",
   "discharge_datetime",
@@ -397,6 +403,38 @@
    "permlevel": 1
   },
   {
+   "depends_on": "eval:doc.status == \"Cancelled\"",
+   "fieldname": "cancellation_section",
+   "fieldtype": "Section Break",
+   "label": "Cancellation"
+  },
+  {
+   "fieldname": "cancellation_encounter",
+   "fieldtype": "Link",
+   "label": "Cancelled From Encounter",
+   "no_copy": 1,
+   "options": "Patient Encounter",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancellation_datetime",
+   "fieldtype": "Datetime",
+   "label": "Cancelled On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_cancellation",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reason_for_cancellation",
+   "fieldtype": "Small Text",
+   "label": "Reason for Cancellation",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "followup_date",
    "fieldtype": "Date",
    "label": "Follow Up Date"
@@ -418,6 +456,13 @@
    "fieldtype": "Date",
    "in_list_view": 1,
    "label": "Discharge Ordered Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discharge_ordered_datetime",
+   "fieldtype": "Datetime",
+   "label": "Discharge Ordered On",
+   "no_copy": 1,
    "read_only": 1
   },
   {
@@ -447,7 +492,8 @@
    "fieldname": "discharge_datetime",
    "fieldtype": "Datetime",
    "label": "Discharge Date",
-   "permlevel": 2
+   "permlevel": 2,
+   "read_only": 1
   },
   {
    "fieldname": "sb_source",
@@ -627,7 +673,7 @@
    "link_fieldname": "inpatient_record"
   }
  ],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-09 14:30:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Inpatient Record",
