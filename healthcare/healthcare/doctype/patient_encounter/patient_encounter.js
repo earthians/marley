@@ -441,6 +441,7 @@ var schedule_inpatient = function (frm) {
 	let service_unit_type = "";
 	var dialog = new frappe.ui.Dialog({
 		title: "Patient Admission",
+		size: "large",
 		fields: [
 			{
 				fieldtype: "Link",
@@ -583,6 +584,7 @@ var schedule_inpatient = function (frm) {
 var schedule_discharge = function (frm) {
 	var dialog = new frappe.ui.Dialog({
 		title: "Inpatient Discharge",
+		size: "large",
 		fields: [
 			{
 				fieldtype: "Date",
@@ -641,7 +643,6 @@ var schedule_discharge = function (frm) {
 	});
 
 	dialog.show();
-	dialog.$wrapper.find(".modal-dialog").css("width", "800px");
 };
 
 let create_medical_record = function (frm) {
