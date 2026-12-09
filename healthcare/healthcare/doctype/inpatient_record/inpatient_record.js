@@ -85,7 +85,7 @@ frappe.ui.form.on("Inpatient Record", {
 					]);
 				});
 				frm.add_custom_button(
-					__("Normal"),
+					__("To Another Bed"),
 					function () {
 						transfer_patient_dialog(frm);
 					},
