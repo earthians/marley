@@ -6,7 +6,7 @@ frappe.ui.form.on("Patient Encounter", {
 		if (
 			!frm.doc.__islocal &&
 			frm.doc.docstatus === 1 &&
-			frm.doc.inpatient_status == "Admission Scheduled"
+			["Admission Scheduled", "Admitted"].includes(frm.doc.inpatient_status)
 		) {
 			frappe.db
 				.get_value("Inpatient Record", frm.doc.inpatient_record, [
