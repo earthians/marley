@@ -164,6 +164,7 @@ class InpatientRecord(Document):
 		currency: str | None = None,
 		price_list: str | None = None,
 	):
+		validate_check_in_not_in_future(check_in)
 		admit_patient(self, service_unit, check_in, expected_discharge, currency, price_list)
 		create_orders_from_treatment_counselling(self)
 
@@ -179,6 +180,7 @@ class InpatientRecord(Document):
 		leave_from: str | None = None,
 		txred: int = 0,
 	):
+		validate_check_in_not_in_future(check_in)
 		if leave_from:
 			patient_leave_service_unit(self, check_in, leave_from)
 		if service_unit:
@@ -304,6 +306,7 @@ def schedule_inpatient(admission_order: str | dict) -> None:
 	if isinstance(admission_order, str):
 		admission_order = json.loads(admission_order)  # admission order via Encounter
 
+	validate_admission_ordered_for(admission_order.get("admission_ordered_for"))
 	if admission_order.get("treatment_plan_template") and frappe.db.get_value(
 		"Treatment Plan Template",
 		admission_order.get("treatment_plan_template"),
@@ -312,6 +315,16 @@ def schedule_inpatient(admission_order: str | dict) -> None:
 		make_treatment_counselling(admission_order)
 	else:
 		create_inpatient_record(admission_order)
+
+
+def validate_admission_ordered_for(admission_ordered_for):
+	if admission_ordered_for and getdate(admission_ordered_for) < getdate(today()):
+		frappe.throw(
+			_("Admission Ordered For {0} cannot be earlier than today").format(
+				frappe.format(admission_ordered_for, "Date")
+			),
+			title=_("Invalid Admission Date"),
+		)
 
 
 def create_inpatient_record(admission_order):
@@ -623,6 +636,16 @@ def admit_patient(
 		inpatient_record.patient,
 		{"inpatient_status": "Admitted", "inpatient_record": inpatient_record.name},
 	)
+
+
+def validate_check_in_not_in_future(check_in):
+	if get_datetime(check_in) > now_datetime():
+		frappe.throw(
+			_("Check In {0} cannot be later than the current time").format(
+				frappe.format(check_in, "Datetime")
+			),
+			title=_("Invalid Check In"),
+		)
 
 
 def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
