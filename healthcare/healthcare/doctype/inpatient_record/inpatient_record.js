@@ -390,14 +390,17 @@ let admit_patient_dialog = function (frm) {
 
 let transfer_patient_dialog = function (frm) {
 	let dialog = new frappe.ui.Dialog({
-		title: "Transfer Patient",
+		title: __("Transfer to Another Bed"),
 		width: 100,
 		fields: [
 			{
 				fieldtype: "Link",
-				label: "Leave From",
+				label: __("Leave From"),
 				fieldname: "leave_from",
 				options: "Healthcare Service Unit",
+				description: __(
+					"The patient is checked out of this bed at the Check In time below, and the bed becomes vacant.",
+				),
 				reqd: 1,
 				read_only: 1,
 			},
@@ -542,14 +545,17 @@ let transfer_patient_dialog = function (frm) {
 
 let transfer_for_procedure_dialog = function (frm) {
 	let dialog = new frappe.ui.Dialog({
-		title: "Transfer Patient",
+		title: __("Transfer for Procedure"),
 		width: 100,
 		fields: [
 			{
 				fieldtype: "Link",
-				label: "Leave From",
+				label: __("Keeps Bed"),
 				fieldname: "leave_from",
 				options: "Healthcare Service Unit",
+				description: __(
+					"The patient keeps this bed. It is not checked out and stays occupied until the patient returns.",
+				),
 				reqd: 1,
 				read_only: 1,
 			},
