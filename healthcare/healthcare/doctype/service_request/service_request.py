@@ -494,7 +494,7 @@ def check_observation_sample_exist(service_request):
 			"Observation",
 			{
 				"service_request": service_request.name,
-				"parent_observation": "",
+				"parent_observation": ["is", "not set"],
 				"docstatus": ["!=", 2],
 			},
 		)
