@@ -17,6 +17,7 @@ from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	patient_leave_service_unit,
 	schedule_discharge,
 	schedule_inpatient,
+	set_ip_order_cancelled,
 	transfer_patient,
 )
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import (
@@ -259,6 +260,44 @@ class TestInpatientRent(HealthcareTestSuite):
 				frappe.db.get_value(
 					"Inpatient Record", {"admission_encounter": encounter.name}, "admission_ordered_for"
 				),
+			)
+
+	def test_cancelling_an_admission_frees_every_encounter_of_the_stay(self):
+		with freeze_time("2026-11-12 08:00:00"):
+			ordering = create_patient_encounter("_Test Bed Rent Patient")
+			schedule_inpatient(
+				{
+					"patient": "_Test Bed Rent Patient",
+					"admission_encounter": ordering.name,
+					"company": ordering.company,
+				}
+			)
+			record = frappe.db.get_value("Inpatient Record", {"admission_encounter": ordering.name})
+			unrelated = create_patient_encounter("_Test Bed Rent Patient")
+			with self.assertRaises(frappe.ValidationError):
+				set_ip_order_cancelled(record, "Patient chose another hospital", unrelated.name)
+
+			follow_up = create_patient_encounter("_Test Bed Rent Patient")
+			follow_up.db_set({"inpatient_record": record, "inpatient_status": "Admission Scheduled"})
+			set_ip_order_cancelled(record, "Patient chose another hospital", follow_up.name)
+
+		self.assertEqual(
+			(
+				"Cancelled",
+				"Patient chose another hospital",
+				follow_up.name,
+				get_datetime("2026-11-12 08:00:00"),
+			),
+			frappe.db.get_value(
+				"Inpatient Record",
+				record,
+				["status", "reason_for_cancellation", "cancellation_encounter", "cancellation_datetime"],
+			),
+		)
+		for encounter in (ordering.name, follow_up.name):
+			self.assertEqual(
+				(None, None),
+				frappe.db.get_value("Patient Encounter", encounter, ["inpatient_record", "inpatient_status"]),
 			)
 
 	def test_a_patient_cannot_be_admitted_or_moved_later_than_now(self):

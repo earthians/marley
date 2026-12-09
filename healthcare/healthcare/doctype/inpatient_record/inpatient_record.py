@@ -712,14 +712,28 @@ def set_ip_order_cancelled(inpatient_record: str, reason: str, encounter: str | 
 	frappe.has_permission("Inpatient Record", "write", inpatient_record, throw=True)
 	inpatient_record = frappe.get_doc("Inpatient Record", inpatient_record)
 	if inpatient_record.status == "Admission Scheduled":
+		validate_cancellation_encounter(inpatient_record, encounter)
 		inpatient_record.status = "Cancelled"
 		inpatient_record.reason_for_cancellation = reason
+		inpatient_record.cancellation_encounter = encounter
+		inpatient_record.cancellation_datetime = now_datetime()
 		inpatient_record.save(ignore_permissions=True)
-		encounter_name = encounter if encounter else inpatient_record.admission_encounter
-		if encounter_name:
-			frappe.db.set_value(
-				"Patient Encounter", encounter_name, {"inpatient_status": None, "inpatient_record": None}
+		frappe.db.set_value(
+			"Patient Encounter",
+			{"inpatient_record": inpatient_record.name},
+			{"inpatient_status": None, "inpatient_record": None},
+		)
+
+
+def validate_cancellation_encounter(inpatient_record, encounter):
+	if encounter and (
+		frappe.db.get_value("Patient Encounter", encounter, "inpatient_record") != inpatient_record.name
+	):
+		frappe.throw(
+			_("Patient Encounter {0} is not linked to Inpatient Record {1}").format(
+				encounter, inpatient_record.name
 			)
+		)
 
 
 @frappe.whitelist()
