@@ -320,6 +320,37 @@ class TestInpatientRent(HealthcareTestSuite):
 			frappe.db.get_value("Inpatient Record", record.name, "admitted_datetime"),
 		)
 
+	def test_each_step_of_a_stay_needs_the_status_before_it(self):
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		service_unit = get_healthcare_service_unit()
+		discharge_order = frappe.as_json({"patient": "_Test Bed Rent Patient"})
+		with freeze_time("2026-11-12 08:00:00"):
+			record = create_inpatient("_Test Bed Rent Patient")
+			record.expected_length_of_stay = 0
+			record.save(ignore_permissions=True)
+			with self.assertRaises(frappe.ValidationError):
+				schedule_discharge(discharge_order)
+			with self.assertRaises(frappe.ValidationError):
+				record.discharge()
+
+			record.admit(service_unit, "2026-11-12 07:00:00")
+			with self.assertRaises(frappe.ValidationError):
+				record.admit(service_unit, "2026-11-12 07:30:00")
+			with self.assertRaises(frappe.ValidationError):
+				set_ip_order_cancelled(record.name, "Patient chose another hospital")
+
+			schedule_discharge(discharge_order)
+			with self.assertRaises(frappe.ValidationError):
+				create_inpatient("_Test Bed Rent Patient").insert(ignore_permissions=True)
+
+		occupancies = frappe.get_all(
+			"Inpatient Occupancy", {"parent": record.name}, ["check_in"], order_by="idx"
+		)
+		self.assertEqual([get_datetime("2026-11-12 07:00:00")], [row.check_in for row in occupancies])
+		self.assertEqual(
+			"Discharge Scheduled", frappe.db.get_value("Inpatient Record", record.name, "status")
+		)
+
 	def test_the_upgrade_shares_rent_billed_before_it_across_the_stays(self):
 		with freeze_time("2026-11-12 08:00:00"):
 			record = admit_in_two_stays()
