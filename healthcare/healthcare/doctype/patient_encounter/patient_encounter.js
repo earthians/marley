@@ -581,10 +581,10 @@ var schedule_discharge = function (frm) {
 		size: "large",
 		fields: [
 			{
-				fieldtype: "Date",
-				label: "Discharge Ordered Date",
-				fieldname: "discharge_ordered_date",
-				default: "Today",
+				fieldtype: "Datetime",
+				label: "Discharge Ordered On",
+				fieldname: "discharge_ordered_datetime",
+				default: frappe.datetime.now_datetime(),
 				read_only: 1,
 			},
 			{ fieldtype: "Date", label: "Followup Date", fieldname: "followup_date" },
