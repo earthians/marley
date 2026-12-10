@@ -278,7 +278,7 @@ def build_order_map(orders, from_invoice=False):
 	for row in orders:
 		patient_doc = frappe.get_doc("Patient", row.patient)
 		row["days"] = patient_doc.calculate_age().get("age_in_days") or 0
-		key = (row.order_name, row.order_date)
+		key = (row.order_name, row.order_date, row.patient)
 		if key not in orders_map:
 			billing_status = (
 				"Paid"
@@ -523,13 +523,20 @@ def get_data_from_invoices(patients):
 	rows = (
 		frappe.qb.from_(diagnostic_report)
 		.left_join(si_item)
-		.on((diagnostic_report.docname == si_item.parent) & (si_item.reference_dn.isnull()))
+		.on(
+			(diagnostic_report.docname == si_item.parent)
+			& (si_item.reference_dn.isnull())
+			& (si_item.patient == diagnostic_report.patient)
+		)
 		.left_join(si)
 		.on(si.name == si_item.parent)
 		.left_join(observation_template)
 		.on(si_item.item_code == observation_template.item)
 		.left_join(sample_collection)
-		.on(diagnostic_report.docname == sample_collection.reference_name)
+		.on(
+			(diagnostic_report.docname == sample_collection.reference_name)
+			& (sample_collection.patient == diagnostic_report.patient)
+		)
 		.left_join(sample_collection_item)
 		.on(
 			(sample_collection.name == sample_collection_item.parent)
@@ -541,6 +548,7 @@ def get_data_from_invoices(patients):
 				(diagnostic_report.docname == observation.sales_invoice)
 				| (sample_collection.name == observation.reference_docname)
 			)
+			& (observation.patient == diagnostic_report.patient)
 			& (observation.docstatus == 1)
 			& (observation.status == "Approved")
 			& (observation_template.name == observation.observation_template)

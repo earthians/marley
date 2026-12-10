@@ -108,6 +108,13 @@ data = {
 				"read_only": True,
 			},
 			{
+				"fieldname": "patient",
+				"label": "Patient",
+				"fieldtype": "Link",
+				"options": "Patient",
+				"insert_after": "practitioner",
+			},
+			{
 				"fieldname": "medical_department",
 				"label": "Medical Department",
 				"fieldtype": "Link",
