@@ -23,29 +23,39 @@ def get_new_payor_contract_doc(start_date, end_date):
 
 
 def invoice_item(patient, item):
+	return invoice_items(patient, [{"item": item}])
+
+
+def invoice_items(patient, rows, submit=True):
+	"""Submit one invoice for `patient`; a row may bill another patient with `patient`."""
 	sales_invoice = frappe.new_doc("Sales Invoice")
 	sales_invoice.patient = patient
 	sales_invoice.customer = frappe.db.get_value("Patient", patient, "customer")
 	sales_invoice.due_date = getdate()
 	sales_invoice.company = "_Test Company"
 	sales_invoice.debit_to = get_receivable_account("_Test Company")
-	sales_invoice.append(
-		"items",
-		{
-			"item_code": item,
-			"item_name": item,
-			"description": item,
-			"qty": 1,
-			"uom": "Nos",
-			"conversion_factor": 1,
-			"income_account": get_income_account(None, "_Test Company"),
-			"rate": 300,
-			"amount": 300,
-		},
-	)
+	for row in rows:
+		sales_invoice.append(
+			"items",
+			{
+				"item_code": row["item"],
+				"item_name": row["item"],
+				"description": row["item"],
+				"patient": row.get("patient"),
+				"qty": 1,
+				"uom": "Nos",
+				"conversion_factor": 1,
+				"income_account": get_income_account(None, "_Test Company"),
+				"rate": 300,
+				"amount": 300,
+			},
+		)
 
 	sales_invoice.set_missing_values()
-	sales_invoice.submit()
+	if submit:
+		sales_invoice.submit()
+	else:
+		sales_invoice.save()
 	return sales_invoice
 
 

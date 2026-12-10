@@ -49,6 +49,7 @@ def validate_observations_has_result(doc):
 			"Observation",
 			{
 				"sales_invoice": doc.docname,
+				"patient": doc.patient,
 				"docstatus": ["!=", 2],
 				"has_component": False,
 				"status": ["!=", "Cancelled"],
@@ -66,7 +67,13 @@ def set_diagnostic_status(doc):
 		return
 	observations = frappe.db.get_all(
 		"Observation",
-		{"sales_invoice": doc.docname, "docstatus": 0, "status": ["!=", "Approved"], "has_component": 0},
+		{
+			"sales_invoice": doc.docname,
+			"patient": doc.patient,
+			"docstatus": 0,
+			"status": ["!=", "Approved"],
+			"has_component": 0,
+		},
 	)
 	workflow_name = get_workflow_name("Diagnostic Report")
 	workflow_state_field = get_workflow_state_field(workflow_name)
@@ -86,6 +93,7 @@ def set_observation_status(docname: str) -> None:
 			"Observation",
 			{
 				"sales_invoice": doc.docname,
+				"patient": doc.patient,
 				"docstatus": ["!=", 2],
 				"has_component": False,
 				"status": ["not in", ["Cancelled", "Approved", "Rejected"]],

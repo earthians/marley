@@ -10,6 +10,7 @@ from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings impor
 	get_receivable_account,
 )
 from healthcare.healthcare.doctype.lab_test.lab_test import create_multiple
+from healthcare.tests.factories.billing import invoice_items
 from healthcare.tests.factories.encounters import create_encounter_with_lab_tests, create_lab_test
 from healthcare.tests.utils import HealthcareTestSuite
 
@@ -72,6 +73,16 @@ class TestLabTest(HealthcareTestSuite):
 		sales_invoice.reload()
 		self.assertIsNotNone(sales_invoice.items[0].reference_dn)
 		self.assertIsNotNone(sales_invoice.items[1].reference_dn)
+
+	def test_a_lab_test_billed_for_another_patient_is_created_for_that_patient(self):
+		template = frappe.get_doc("Lab Test Template", "_Test Lab Test - with Sample")
+		rows = [{"item": template.item, "patient": "_Test Patient 1"}]
+		sales_invoice = invoice_items("_Test Patient", rows)
+
+		create_multiple("Sales Invoice", sales_invoice.name)
+
+		lab_test = frappe.db.get_value("Sales Invoice Item", sales_invoice.items[0].name, "reference_dn")
+		self.assertEqual(frappe.db.get_value("Lab Test", lab_test, "patient"), "_Test Patient 1")
 
 	def test_create_lab_tests_from_patient_encounter(self):
 		patient_encounter = create_encounter_with_lab_tests()

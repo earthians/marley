@@ -192,7 +192,7 @@ def create_lab_test_from_invoice(sales_invoice):
 	lab_tests_created = False
 	invoice = frappe.get_doc("Sales Invoice", sales_invoice)
 	if invoice and invoice.patient:
-		patient = frappe.get_doc("Patient", invoice.patient)
+		patients = {}
 		for item in invoice.items:
 			lab_test_created = 0
 			if item.reference_dt == "Service Request":
@@ -204,8 +204,16 @@ def create_lab_test_from_invoice(sales_invoice):
 			if lab_test_created != 1:
 				template = get_lab_test_template(item.item_code)
 				if template:
+					patient_name = item.patient or invoice.patient
+					if patient_name not in patients:
+						patients[patient_name] = frappe.get_doc("Patient", patient_name)
 					lab_test = create_lab_test_doc(
-						invoice.ref_practitioner, patient, template, invoice.company, True, item.service_unit
+						invoice.ref_practitioner,
+						patients[patient_name],
+						template,
+						invoice.company,
+						True,
+						item.service_unit,
 					)
 					if item.reference_dt == "Service Request":
 						lab_test.service_request = item.reference_dn
