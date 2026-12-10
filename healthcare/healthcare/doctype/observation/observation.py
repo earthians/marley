@@ -306,23 +306,18 @@ def get_root_observations(docname):
 			},
 			order_by="creation",
 		)
-	elif reference.get("ref_doctype") == "Patient Encounter":
-		service_requests = frappe.get_all(
-			"Service Request",
-			filters={
-				"source_doc": reference.get("ref_doctype"),
-				"order_group": reference.get("docname"),
-				"status": ["!=", "revoked-Request Status"],
-				"docstatus": ["!=", 2],
-			},
-			order_by="creation",
-			pluck="name",
+	elif reference.get("ref_doctype") in ("Patient Encounter", "Service Request"):
+		service_requests = get_order_service_requests(
+			reference.get("ref_doctype"),
+			reference.get("docname"),
+			{"status": ["!=", "revoked-Request Status"], "docstatus": ["!=", 2]},
 		)
 		observation = frappe.get_list(
 			"Observation",
 			fields=["*"],
 			filters={
 				"service_request": ["in", service_requests],
+				"sales_invoice": ["is", "not set"],
 				"parent_observation": "",
 				"status": ["!=", "Cancelled"],
 				"docstatus": ["!=", 2],
@@ -1111,20 +1106,56 @@ def get_observation_label(observation_doc):
 	)
 
 
+REPORT_FIELDS = (
+	"sales_invoice",
+	"reference_doctype",
+	"reference_docname",
+	"service_request",
+	"parent_observation",
+)
+
+
 def get_report_reference(doc):
 	if doc.sales_invoice:
 		return "Sales Invoice", doc.sales_invoice
+	reference = get_own_report_reference(doc)
+	if reference and reference[1]:
+		return reference
+	if doc.service_request:
+		# An Observation recorded by hand reports under the order of the Service Request it records.
+		service_request = frappe.db.get_value(
+			"Service Request", doc.service_request, ["name", "source_doc", "order_group"], as_dict=True
+		)
+		return get_order_reference(service_request) if service_request else (None, None)
+	if doc.parent_observation:
+		# A component of a panel ordered without an encounter reports where its panel does.
+		parent = frappe.db.get_value("Observation", doc.parent_observation, REPORT_FIELDS, as_dict=True)
+		return get_report_reference(parent) if parent else (None, None)
+	return reference or (None, None)
+
+
+def get_own_report_reference(doc):
 	if doc.reference_doctype == "Sample Collection" and doc.reference_docname:
 		return frappe.get_cached_value(
 			"Sample Collection", doc.reference_docname, ["reference_doc", "reference_name"]
 		)
-	if doc.reference_docname or not doc.service_request:
-		return doc.reference_doctype, doc.reference_docname
-	# An Observation recorded by hand reports under the order of the Service Request it records.
-	return frappe.db.get_value("Service Request", doc.service_request, ["source_doc", "order_group"]) or (
-		None,
-		None,
-	)
+	return doc.reference_doctype, doc.reference_docname
+
+
+def get_order_reference(service_request):
+	"""The record an order's Diagnostic Report is for. An order without an encounter reports on itself."""
+	if service_request.order_group:
+		return service_request.source_doc, service_request.order_group
+	return "Service Request", service_request.name
+
+
+def get_order_service_requests(ref_doctype, ref_docname, filters=None):
+	"""The orders a Diagnostic Report covers."""
+	if ref_doctype == "Service Request":
+		order = {"name": ref_docname}
+	else:
+		order = {"source_doc": ref_doctype, "order_group": ref_docname}
+	return frappe.get_all("Service Request", {**order, **(filters or {})}, order_by="creation", pluck="name")
 
 
 def make_service_request_report(doc):
@@ -1163,13 +1194,12 @@ def get_order_report(ref_doctype, ref_docname, fields="name"):
 
 
 def order_has_other_observation(source_doc, order_group, observation_name):
-	service_requests = frappe.get_all(
-		"Service Request", {"source_doc": source_doc, "order_group": order_group}, pluck="name"
-	)
+	service_requests = get_order_service_requests(source_doc, order_group)
 	if not service_requests:
 		return False
 	filters = {
 		"service_request": ["in", service_requests],
+		"sales_invoice": ["is", "not set"],
 		"name": ["!=", observation_name],
 		"docstatus": ["!=", 2],
 	}
