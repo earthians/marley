@@ -1,7 +1,7 @@
 # isort: skip_file
 import frappe
 from frappe import _
-from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields, delete_custom_fields
 
 from erpnext.setup.utils import insert_record
 
@@ -317,6 +317,7 @@ def before_uninstall():
 	"""
 	Remove Custom Fields, portal menu items, domain
 	"""
+	delete_custom_fields(data["custom_fields"])
 	delete_custom_records()
 	remove_portal_settings_menu_items()
 
