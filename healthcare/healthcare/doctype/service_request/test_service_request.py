@@ -190,6 +190,19 @@ class TestServiceRequest(HealthcareTestSuite):
 		with self.assertRaisesRegex(frappe.ValidationError, "is not an order of this patient"):
 			invoice_service_request("_Test Patient 2", service_request, template, "observation")
 
+	def test_invoice_checks_every_row_of_a_repeated_order(self):
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		service_request, template = order_observation_template()
+		sales_invoice = invoice_service_request(
+			"_Test Patient", service_request, template, "observation", submit=False
+		)
+		sales_invoice.items[0].patient = "_Test Patient 2"
+		sales_invoice.append("items", sales_invoice.items[0].as_dict(no_default_fields=True))
+		sales_invoice.items[1].patient = "_Test Patient"
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Row #1: Service Request"):
+			sales_invoice.save()
+
 	def test_observation_made_on_invoice_submit_records_its_order(self):
 		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
 		service_request, template = order_observation_template()
