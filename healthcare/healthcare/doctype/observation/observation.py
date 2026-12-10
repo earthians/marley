@@ -78,7 +78,11 @@ class Observation(Document):
 
 	def is_recorded_by_hand(self):
 		return not (
-			self.parent_observation or self.sales_invoice or self.reference_docname or self.appointment
+			self.parent_observation
+			or self.sales_invoice
+			or self.reference_docname
+			or self.appointment
+			or self.flags.created_from_order
 		)
 
 	def is_left_to_order(self):
@@ -115,11 +119,11 @@ class Observation(Document):
 	def validate_service_request(self):
 		if not self.service_request or not self.is_recorded_by_hand():
 			return
-		if self.has_value_changed("service_request") and not self.flags.replaces:
-			self.validate_service_request_not_left_to_order()
 		if any(self.has_value_changed(field) for field in ("service_request", "patient", "company")):
 			self.validate_service_request_match()
-		if self.has_value_changed("service_request"):
+		# A replacement takes over the order from the Observation it replaces.
+		if self.has_value_changed("service_request") and not self.flags.replaces:
+			self.validate_service_request_not_left_to_order()
 			self.validate_service_request_unrecorded()
 
 	def validate_service_request_not_left_to_order(self):
