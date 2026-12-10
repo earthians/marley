@@ -23,6 +23,14 @@ from healthcare.healthcare.doctype.sample_collection.sample_collection import (
 	set_component_observation_data,
 )
 
+# The record that performs an order made from each kind of template.
+SERVICE_DOCTYPES = {
+	"Lab Test Template": "Lab Test",
+	"Clinical Procedure Template": "Clinical Procedure",
+	"Therapy Type": "Therapy Session",
+	"Observation Template": "Observation",
+}
+
 
 class ServiceRequest(ServiceRequestController):
 	def validate(self):
@@ -104,30 +112,22 @@ class ServiceRequest(ServiceRequestController):
 			self.priority = frappe.db.get_single_value("Healthcare Settings", "default_priority")
 
 	def update_invoice_details(self, qty):
-		"""
-		updates qty_invoiced and set billing status
-		"""
+		"""Bill `qty` more of the order, or take it back when negative."""
 		qty_invoiced = self.qty_invoiced + qty
-		invoiced = 0
 		if qty_invoiced == 0:
 			status = "Pending"
-		if qty_invoiced < self.quantity:
+		elif qty_invoiced < self.quantity:
 			status = "Partly Invoiced"
 		else:
-			invoiced = 1
 			status = "Invoiced"
-
 		self.db_set({"qty_invoiced": qty_invoiced, "billing_status": status})
-		if self.template_dt == "Lab Test Template":
-			dt = "Lab Test"
-		elif self.template_dt == "Clinical Procedure Template":
-			dt = "Clinical Procedure"
-		elif self.template_dt == "Therapy Type":
-			dt = "Therapy Session"
-		elif self.template_dt == "Observation Template":
-			dt = "Observation"
-		dt_name = frappe.db.get_value(dt, {"service_request": self.name})
-		frappe.db.set_value(dt, dt_name, "invoiced", invoiced)
+		self.set_service_invoiced(status == "Invoiced")
+
+	def set_service_invoiced(self, invoiced):
+		"""Mark every record that performs the order, not just one of them."""
+		service_doctype = SERVICE_DOCTYPES.get(self.template_dt)
+		if service_doctype:
+			frappe.db.set_value(service_doctype, {"service_request": self.name}, "invoiced", invoiced)
 
 
 @frappe.whitelist()
