@@ -775,6 +775,7 @@ class TestObservation(HealthcareTestSuite):
 		encounter = create_patient_encounter("_Test Observation Order Patient", panel)
 		service_request = frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
 		self.assertFalse(record_observation(observation_template=panel).service_request)
+		self.assertIn("Service Request Not Linked", message_titles())
 
 		ordered_panel, _doctype = make_observation(service_request)
 		self.assertTrue(frappe.db.exists("Observation", {"parent_observation": ordered_panel}))
@@ -791,8 +792,77 @@ class TestObservation(HealthcareTestSuite):
 		self.assertFalse(
 			record_observation(observation_template="_Test Observation with Sample").service_request
 		)
+		self.assertIn("Service Request Not Linked", message_titles())
 
 		self.assertEqual("Sample Collection", make_observation(service_request)[1])
+
+	def test_a_sample_test_cannot_record_its_order_by_hand(self):
+		service_request = order_observation("_Test Observation with Sample")
+		make_observation(service_request)
+		self.assertRaises(
+			frappe.ValidationError,
+			record_observation,
+			service_request,
+			"_Test Observation with Sample",
+		)
+
+	def test_a_service_request_of_another_template_type_cannot_be_chosen(self):
+		service_request = order_observation()
+		frappe.db.set_value("Service Request", service_request, "template_dt", "Lab Test Template")
+		self.assertRaises(frappe.ValidationError, record_observation, service_request)
+
+	def test_deleting_a_linked_observation_removes_its_empty_order_report(self):
+		service_request = order_observation()
+		observation = record_observation()
+		encounter = frappe.db.get_value("Service Request", service_request, "order_group")
+		report = {"ref_doctype": "Patient Encounter", "docname": encounter}
+		self.assertTrue(frappe.db.exists("Diagnostic Report", report))
+
+		observation.delete()
+		self.assertFalse(frappe.db.exists("Diagnostic Report", report))
+
+	def test_deleting_a_linked_observation_keeps_a_report_with_other_observations(self):
+		encounter = create_patient_encounter(
+			"_Test Observation Order Patient", "_Test Observation without Sample", orders=2
+		)
+		first, second = frappe.get_all(
+			"Service Request", {"order_group": encounter.name}, pluck="name", order_by="name"
+		)
+		make_observation(second)
+		observation = record_observation(first)
+
+		observation.delete()
+		self.assertTrue(
+			frappe.db.exists(
+				"Diagnostic Report", {"ref_doctype": "Patient Encounter", "docname": encounter.name}
+			)
+		)
+
+	def test_deleting_an_observation_keeps_the_report_of_a_collected_order(self):
+		service_request = order_observation("_Test Observation with Sample")
+		make_observation(service_request)
+		observation = record_observation(observation_template="_Test Observation with Sample")
+		observation.service_request = service_request
+		observation.flags.ignore_validate = True
+		observation.save()
+		encounter = frappe.db.get_value("Service Request", service_request, "order_group")
+
+		observation.delete()
+		self.assertTrue(
+			frappe.db.exists("Diagnostic Report", {"ref_doctype": "Patient Encounter", "docname": encounter})
+		)
+
+	def test_rejecting_a_sample_test_linked_by_hand_replaces_it(self):
+		service_request = order_observation("_Test Observation with Sample")
+		observation = record_observation(observation_template="_Test Observation with Sample")
+		observation.service_request = service_request
+		observation.result = "5"
+		observation.flags.ignore_validate = True
+		observation.save()
+		set_observation_status(observation.name, "Approved")
+
+		set_observation_status(observation.name, "Rejected")
+		self.assertTrue(frappe.db.exists("Observation", {"service_request": service_request, "docstatus": 0}))
 
 	def create_lab_observation(self, patient, observation_template, result, data_type="Quantity"):
 		observation = frappe.get_doc(
@@ -926,7 +996,7 @@ class TestObservation(HealthcareTestSuite):
 		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
 
 
-def create_patient_encounter(patient, observation_template):
+def create_patient_encounter(patient, observation_template, orders=1):
 	patient_encounter = frappe.new_doc("Patient Encounter")
 	patient_encounter.patient = patient
 	patient_encounter.company = "_Test Company"
@@ -935,7 +1005,8 @@ def create_patient_encounter(patient, observation_template):
 	patient_encounter.encounter_date = getdate()
 	patient_encounter.encounter_time = nowtime()
 
-	patient_encounter.append("lab_test_prescription", {"observation_template": observation_template})
+	for _order in range(orders):
+		patient_encounter.append("lab_test_prescription", {"observation_template": observation_template})
 
 	patient_encounter.submit()
 	return patient_encounter

@@ -11,7 +11,7 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import now_datetime
 
 from healthcare.controllers.service_request_controller import ServiceRequestController
-from healthcare.healthcare.doctype.observation.observation import new_observation
+from healthcare.healthcare.doctype.observation.observation import lock_report_order, new_observation
 from healthcare.healthcare.doctype.observation_template.observation_template import (
 	get_observation_template_details,
 )
@@ -245,6 +245,7 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 		return
 
 	service_request = frappe.get_cached_doc("Service Request", service_request)
+	lock_report_order(service_request.source_doc, service_request.order_group)
 
 	if (
 		frappe.db.get_single_value("Healthcare Settings", "process_service_request_only_if_paid")
@@ -405,7 +406,9 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 		else:
 			observation = create_observation(service_request, appointment)
 
-	diagnostic_report = frappe.db.exists("Diagnostic Report", {"docname": service_request.order_group})
+	diagnostic_report = frappe.db.get_value(
+		"Diagnostic Report", {"docname": service_request.order_group}, "name", for_update=True
+	)
 	if not diagnostic_report:
 		insert_diagnostic_report(service_request, sample_collection.name if sample_collection else None)
 
