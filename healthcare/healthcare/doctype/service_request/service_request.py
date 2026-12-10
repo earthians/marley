@@ -11,7 +11,12 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import now_datetime
 
 from healthcare.controllers.service_request_controller import ServiceRequestController
-from healthcare.healthcare.doctype.observation.observation import lock_report_order, new_observation
+from healthcare.healthcare.doctype.observation.observation import (
+	get_order_reference,
+	get_order_report,
+	lock_report_order,
+	new_observation,
+)
 from healthcare.healthcare.doctype.observation_template.observation_template import (
 	get_observation_template_details,
 )
@@ -245,7 +250,7 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 		return
 
 	service_request = frappe.get_cached_doc("Service Request", service_request)
-	lock_report_order(service_request.source_doc, service_request.order_group)
+	lock_report_order(*get_order_reference(service_request))
 
 	if (
 		frappe.db.get_single_value("Healthcare Settings", "process_service_request_only_if_paid")
@@ -398,9 +403,7 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 		else:
 			observation = create_observation(service_request, appointment)
 
-	diagnostic_report = frappe.db.get_value(
-		"Diagnostic Report", {"docname": service_request.order_group}, "name", for_update=True
-	)
+	diagnostic_report = get_order_report(*get_order_reference(service_request))
 	if not diagnostic_report:
 		insert_diagnostic_report(service_request, sample_collection.name if sample_collection else None)
 
@@ -465,8 +468,7 @@ def insert_diagnostic_report(doc, sample_collection=None):
 	diagnostic_report = frappe.new_doc("Diagnostic Report")
 	diagnostic_report.company = doc.company
 	diagnostic_report.patient = doc.patient
-	diagnostic_report.ref_doctype = doc.source_doc
-	diagnostic_report.docname = doc.order_group
+	diagnostic_report.ref_doctype, diagnostic_report.docname = get_order_reference(doc)
 	diagnostic_report.practitioner = doc.practitioner
 	diagnostic_report.sample_collection = sample_collection
 	diagnostic_report.save(ignore_permissions=True)
