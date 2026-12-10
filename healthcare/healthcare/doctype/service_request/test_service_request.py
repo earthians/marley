@@ -152,6 +152,26 @@ class TestServiceRequest(HealthcareTestSuite):
 			frappe.db.get_value("Observation", observation, "healthcare_practitioner"), practitioner
 		)
 
+	def test_make_observation_records_a_panel_ordered_without_an_encounter(self):
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		service_request = frappe.get_doc(
+			{
+				"doctype": "Service Request",
+				"patient": "_Test Patient",
+				"company": "_Test Company",
+				"practitioner": "_Test Healthcare Practitioner 2",
+				"order_date": nowdate(),
+				"order_time": nowtime(),
+				"template_dt": "Observation Template",
+				"template_dn": "_Test Observation Grouped without Sample",
+			}
+		).insert()
+
+		make_observation(service_request.name)
+
+		panel = {"service_request": service_request.name, "has_component": 1, "docstatus": 0}
+		self.assertTrue(frappe.db.exists("Observation", panel))
+
 	def test_patient_referral(self):
 		patient = "_Test Patient"
 		practitioner_1 = "_Test Healthcare Practitioner 2"
