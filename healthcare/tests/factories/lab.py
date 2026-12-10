@@ -211,10 +211,8 @@ def consuming_template(name, sample, labels=1, department=None, color=None):
 	return template
 
 
-def collection_for(*templates, warehouse=WAREHOUSE):
-	doc = frappe.get_doc(
-		{"doctype": "Sample Collection", "patient": "_Test Patient", "company": "_Test Company"}
-	)
+def collection_for(*templates, warehouse=WAREHOUSE, patient="_Test Patient"):
+	doc = frappe.get_doc({"doctype": "Sample Collection", "patient": patient, "company": "_Test Company"})
 	doc.warehouse = warehouse
 	for template in templates:
 		doc.append(
@@ -228,6 +226,11 @@ def collection_for(*templates, warehouse=WAREHOUSE):
 		)
 	doc.insert(ignore_permissions=True)
 	return doc
+
+
+def collected_from(template, patient="_Test Patient"):
+	collection = collection_for(template, patient=patient)
+	return {"reference_doctype": "Sample Collection", "reference_docname": collection.name}
 
 
 def add_uom_conversion(item_code, uom, factor):
