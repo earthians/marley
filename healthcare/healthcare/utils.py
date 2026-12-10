@@ -1040,32 +1040,45 @@ def get_default_selling_price_list() -> str | None:
 
 
 def manage_invoice_validate(doc, method):
+	previous_invoice = doc.get_doc_before_save()
+	previous_patient = previous_invoice.patient if previous_invoice else None
+	for item in doc.items:
+		item.service_unit = item.service_unit or doc.service_unit
+		# a row that only inherited the invoice patient follows it when the patient changes
+		if not item.patient or item.patient == previous_patient:
+			item.patient = doc.patient
 	validate_service_request_owner(doc)
-	if doc.service_unit and len(doc.items):
-		for item in doc.items:
-			if not item.service_unit:
-				item.service_unit = doc.service_unit
 
 
 def validate_service_request_owner(invoice):
 	"""An invoice item bills only an order of its own patient and company."""
-	items = {
-		item.reference_dn: item
-		for item in invoice.items
-		if item.get("reference_dt") == "Service Request" and item.get("reference_dn")
-	}
-	if not invoice.patient or not items:
-		return
-	orders = frappe.get_all("Service Request", {"name": ["in", list(items)]}, ["name", "patient", "company"])
-	for order in orders:
-		item = items[order.name]
-		if order.patient != (item.get("patient") or invoice.patient) or order.company != invoice.company:
+	items = get_order_items(invoice)
+	orders = get_item_orders(items)
+	for item in items:
+		order = orders.get(item.reference_dn)
+		if order and (order.patient != item.patient or order.company != invoice.company):
 			frappe.throw(
 				_("Row #{0}: Service Request {1} is not an order of this patient in company {2}").format(
 					item.idx, frappe.bold(order.name), frappe.bold(invoice.company)
 				),
 				title=_("Service Request of Another Patient"),
 			)
+
+
+def get_order_items(invoice):
+	return [
+		item
+		for item in invoice.items
+		if item.get("reference_dt") == "Service Request" and item.get("reference_dn") and item.patient
+	]
+
+
+def get_item_orders(items):
+	if not items:
+		return {}
+	names = list({item.reference_dn for item in items})
+	orders = frappe.get_all("Service Request", {"name": ["in", names]}, ["name", "patient", "company"])
+	return {order.name: order for order in orders}
 
 
 def manage_invoice_submit_cancel(doc, method):
@@ -1753,103 +1766,71 @@ def company_on_trash(doc, method):
 
 
 def create_sample_collection_and_observation(doc):
-	meta = frappe.get_meta("Sales Invoice Item", cached=True)
-	diag_report_required = False
-	data = []
+	templates_by_patient = {}
 	cancelled_invoices = set()
 	for item in doc.items:
-		# to set patient in item table if not set
-		if meta.has_field("patient") and not item.patient:
-			item.patient = doc.patient
-
 		# The invoice already bills this Observation.
 		if item.get("reference_dt") == "Observation" and item.get("reference_dn"):
 			continue
+		if has_service_request_orders(item):
+			cancelled_invoices |= move_rebilled_order_work(doc, item.reference_dn, item.patient)
+			continue
+		template = get_invoiced_observation_template(item)
+		if template:
+			templates_by_patient.setdefault(item.patient, []).append(template)
 
-		# ignore if already created from service request
-		if item.get("reference_dt") == "Service Request" and item.get("reference_dn"):
-			if (
-				frappe.db.exists(
-					"Observation Sample Collection", {"service_request": item.get("reference_dn")}
-				)
-				or frappe.db.exists("Sample Collection", {"service_request": item.get("reference_dn")})
-				or frappe.db.exists("Observation", {"service_request": item.get("reference_dn")})
-			):
-				cancelled_invoices |= move_rebilled_order_work(doc, item.reference_dn)
-				continue
-
-		template_id = get_billed_observation_template(item)
-		if template_id:
-			temp_dict = {}
-			temp_dict["name"] = template_id
-			temp_dict["service_request"] = get_ordered_service_request(item)
-			if meta.has_field("patient") and item.get("patient"):
-				temp_dict["patient"] = item.get("patient")
-				temp_dict["child"] = item.get("name")
-			data.append(temp_dict)
-
-	out_data = []
-	for d in data:
-		observation_template = frappe.get_value(
-			"Observation Template",
-			d.get("name"),
-			[
-				"sample_type",
-				"sample",
-				"medical_department",
-				"container_closure_color",
-				"name",
-				"sample_qty",
-				"has_component",
-				"sample_collection_required",
-			],
-			as_dict=True,
-		)
-		if observation_template:
-			observation_template["patient"] = d.get("patient")
-			observation_template["child"] = d.get("child")
-			observation_template["service_request"] = d.get("service_request")
-			out_data.append(observation_template)
-	if not meta.has_field("patient"):
-		sample_collection = create_sample_collection(doc, doc.patient)
-	else:
-		grouped = {}
-		for grp in out_data:
-			grouped.setdefault(grp.patient, []).append(grp)
-		if grouped:
-			out_data = grouped
-
-	for grp in out_data:
-		patient = doc.patient
-		if meta.has_field("patient") and grp:
-			patient = grp
-		if meta.has_field("patient"):
-			sample_collection = create_sample_collection(doc, patient)
-			for obs in out_data[grp]:
-				(
-					sample_collection,
-					diag_report_required,
-				) = insert_observation_and_sample_collection(
-					doc, patient, obs, sample_collection, obs.get("child")
-				)
-			if sample_collection and len(sample_collection.get("observation_sample_collection")) > 0:
-				sample_collection.save(ignore_permissions=True)
-
-			if diag_report_required:
-				insert_diagnostic_report(doc, patient, sample_collection.name)
-		else:
-			sample_collection, diag_report_required = insert_observation_and_sample_collection(
-				doc, patient, grp, sample_collection
-			)
-
-	if not meta.has_field("patient"):
-		if sample_collection and len(sample_collection.get("observation_sample_collection")) > 0:
-			sample_collection.save(ignore_permissions=True)
-
-		if diag_report_required:
-			insert_diagnostic_report(doc, patient, sample_collection.name)
-
+	for patient, templates in templates_by_patient.items():
+		create_patient_observations(doc, patient, templates)
 	move_rebilled_invoice_records(doc, cancelled_invoices)
+
+
+def has_service_request_orders(item):
+	if item.get("reference_dt") != "Service Request" or not item.get("reference_dn"):
+		return False
+	return any(
+		frappe.db.exists(doctype, {"service_request": item.reference_dn})
+		for doctype in ("Observation Sample Collection", "Sample Collection", "Observation")
+	)
+
+
+def get_invoiced_observation_template(item):
+	template_name = get_billed_observation_template(item)
+	if not template_name:
+		return None
+	template = frappe.get_value(
+		"Observation Template",
+		template_name,
+		[
+			"sample_type",
+			"sample",
+			"medical_department",
+			"container_closure_color",
+			"name",
+			"sample_qty",
+			"has_component",
+			"sample_collection_required",
+		],
+		as_dict=True,
+	)
+	template["child"] = item.name
+	template["service_request"] = get_ordered_service_request(item)
+	return template
+
+
+def create_patient_observations(doc, patient, templates):
+	sample_collection = create_sample_collection(doc, patient)
+	diagnostic_report_required = False
+	for template in templates:
+		sample_collection, report_required = insert_observation_and_sample_collection(
+			doc, patient, template, sample_collection, template.child
+		)
+		diagnostic_report_required = diagnostic_report_required or report_required
+
+	if sample_collection.get("observation_sample_collection"):
+		sample_collection.save(ignore_permissions=True)
+
+	if diagnostic_report_required:
+		insert_diagnostic_report(doc, patient, sample_collection.name)
 
 
 def create_sample_collection(doc, patient):
@@ -1866,7 +1847,7 @@ def create_sample_collection(doc, patient):
 
 
 def insert_diagnostic_report(doc, patient, sample_collection=None):
-	if not frappe.db.exists("Diagnostic Report", {"docname": doc.name}):
+	if not frappe.db.exists("Diagnostic Report", {"docname": doc.name, "patient": patient}):
 		diagnostic_report = frappe.new_doc("Diagnostic Report")
 		diagnostic_report.company = doc.company
 		diagnostic_report.patient = patient

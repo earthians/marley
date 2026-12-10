@@ -291,7 +291,9 @@ def get_observation_details(docname: str) -> tuple[list[dict], int]:
 
 def get_root_observations(docname):
 	"""Observations of a Diagnostic Report that are not components of another Observation"""
-	reference = frappe.get_value("Diagnostic Report", docname, ["docname", "ref_doctype"], as_dict=True)
+	reference = frappe.get_value(
+		"Diagnostic Report", docname, ["docname", "ref_doctype", "patient"], as_dict=True
+	)
 	observation = []
 
 	if reference.get("ref_doctype") == "Sales Invoice":
@@ -300,6 +302,7 @@ def get_root_observations(docname):
 			fields=["*"],
 			filters={
 				"sales_invoice": reference.get("docname"),
+				"patient": reference.get("patient"),
 				"parent_observation": "",
 				"status": ["!=", "Cancelled"],
 				"docstatus": ["!=", 2],
@@ -1215,7 +1218,9 @@ def set_diagnostic_report_status(doc):
 	if not doc.has_component:
 		ref_doctype, ref_docname = get_report_reference(doc)
 		diagnostic_report = frappe.db.get_value(
-			"Diagnostic Report", {"ref_doctype": ref_doctype, "docname": ref_docname}, "name"
+			"Diagnostic Report",
+			{"ref_doctype": ref_doctype, "docname": ref_docname, "patient": doc.patient},
+			"name",
 		)
 
 		if diagnostic_report:

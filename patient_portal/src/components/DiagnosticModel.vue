@@ -6,7 +6,7 @@
 		>
 			<Card
 				v-for="item in paginatedOrders"
-				:key="item.order_name"
+				:key="`${item.order_name}-${item.patient}`"
 				class="cursor-pointer rounded-xl border border-gray-200 transition-transform
 					hover:scale-105 duration-200 hover:drop-shadow-md p-2 bg-white
 					min-w-0 !shadow-none drop-shadow-xl h-auto"

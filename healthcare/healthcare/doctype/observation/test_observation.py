@@ -8,13 +8,15 @@ from frappe.utils import flt, getdate, nowtime
 
 from healthcare.healthcare.doctype.observation.observation import (
 	add_note,
+	get_root_observations,
 	is_numbers_with_exceptions,
 	numeric_value_in_band,
 	record_observation_result,
 	set_observation_status,
 )
 from healthcare.healthcare.doctype.service_request.service_request import make_observation
-from healthcare.tests.factories.billing import invoice_item
+from healthcare.patches.v16_0 import add_patient_to_sales_invoice_item
+from healthcare.tests.factories.billing import invoice_item, invoice_items
 from healthcare.tests.factories.lab import (
 	create_mixed_sub_panel_template,
 	create_multi_level_template,
@@ -773,6 +775,91 @@ class TestObservation(HealthcareTestSuite):
 		self.assertFalse(
 			frappe.db.get_value("Observation", {"sales_invoice": sales_invoice.name}, "service_request")
 		)
+
+	def test_an_invoice_row_bills_the_invoice_patient_by_default(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		row = sales_invoice.items[0]
+		self.assertEqual(row.patient, "_Test Patient")
+		self.assertEqual(
+			frappe.db.get_value("Observation", {"sales_invoice": sales_invoice.name}, "sales_invoice_item"),
+			row.name,
+		)
+
+	def test_changing_the_invoice_patient_moves_only_the_rows_that_inherited_it(self):
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		template = "_Test Observation without Sample"
+		rows = [{"item": template}, {"item": template, "patient": "_Test Patient 1"}]
+		sales_invoice = invoice_items("_Test Patient", rows, submit=False)
+
+		sales_invoice.patient = "_Test Patient 2"
+		sales_invoice.save()
+
+		patients = [row.patient for row in sales_invoice.items]
+		self.assertEqual(patients, ["_Test Patient 2", "_Test Patient 1"])
+
+	def test_an_invoice_row_can_bill_an_order_of_its_own_patient(self):
+		service_request = order_observation()
+		sales_invoice = invoice_items(
+			"_Test Patient", [{"item": "_Test Observation without Sample"}], submit=False
+		)
+		row = sales_invoice.items[0]
+		row.update({"reference_dt": "Service Request", "reference_dn": service_request})
+		row.patient = "_Test Observation Order Patient"
+
+		sales_invoice.save()
+
+		self.assertEqual(sales_invoice.items[0].patient, "_Test Observation Order Patient")
+
+	def test_an_invoice_for_two_patients_creates_a_sample_collection_for_each_patient(self):
+		self.enable_observation_on_invoice_submit()
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		template = "_Test Observation with Sample"
+		rows = [{"item": template}, {"item": template, "patient": "_Test Patient 1"}]
+		sales_invoice = invoice_items("_Test Patient", rows)
+
+		for patient in ("_Test Patient", "_Test Patient 1"):
+			collection = {"reference_name": sales_invoice.name, "patient": patient}
+			self.assertEqual(frappe.db.count("Sample Collection", collection), 1)
+
+	def test_each_patient_report_on_a_shared_invoice_holds_only_that_patients_results(self):
+		self.enable_observation_on_invoice_submit()
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		template = "_Test Observation without Sample"
+		rows = [{"item": template}, {"item": template, "patient": "_Test Patient 1"}]
+		sales_invoice = invoice_items("_Test Patient", rows)
+		reports = {
+			patient: frappe.db.get_value(
+				"Diagnostic Report", {"docname": sales_invoice.name, "patient": patient}
+			)
+			for patient in ("_Test Patient", "_Test Patient 1")
+		}
+
+		for patient, report in reports.items():
+			self.assertEqual([row.patient for row in get_root_observations(report)], [patient])
+
+		observation = frappe.get_doc("Observation", get_root_observations(reports["_Test Patient"])[0].name)
+		observation.result = "5"
+		observation.save()
+		set_observation_status(observation.name, "Approved")
+		self.assertEqual(
+			frappe.db.get_value("Diagnostic Report", reports["_Test Patient"], "status"), "Approved"
+		)
+		self.assertNotEqual(
+			frappe.db.get_value("Diagnostic Report", reports["_Test Patient 1"], "status"), "Approved"
+		)
+
+	def test_patch_sets_the_invoice_patient_on_rows_without_one(self):
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		row = sales_invoice.items[0].name
+		frappe.db.set_value("Sales Invoice Item", row, "patient", None, update_modified=False)
+		modified = frappe.db.get_value("Sales Invoice Item", row, "modified")
+
+		add_patient_to_sales_invoice_item.set_patient_from_invoice()
+
+		patched = frappe.db.get_value("Sales Invoice Item", row, ["patient", "modified"], as_dict=True)
+		self.assertEqual(patched.patient, "_Test Patient")
+		self.assertEqual(patched.modified, modified)
 
 	def test_a_recorded_service_request_cannot_be_chosen_again(self):
 		service_request = order_observation()
