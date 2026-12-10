@@ -265,13 +265,14 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 	if name_ref_in_child:
 		return name_ref_in_child[0], name_ref_in_child[1], "New"
 	else:
-		exist_sample_collection = frappe.db.exists(
+		exist_sample_collection = frappe.db.get_value(
 			"Sample Collection",
 			{
 				"reference_name": service_request.order_group,
 				"docstatus": 0,
 				"patient": service_request.patient,
 			},
+			for_update=True,
 		)
 
 	if template.has_component:
@@ -339,7 +340,6 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 		# level still needs a Sample Collection row for its own descendants.
 		if sample_reqd_component_obs or has_sample_required_component(service_request.template_dn):
 			save_sample_collection = True
-			obs_template = frappe.get_doc("Observation Template", service_request.template_dn)
 			data = set_component_observation_data(service_request.template_dn)
 			# Chain each sub-panel's own Observation, or its leaves would
 			# flatten onto this top-level `observation` instead
@@ -357,17 +357,13 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 				"observation_sample_collection",
 				{
 					"observation_template": service_request.template_dn,
-					"sample": obs_template.sample,
-					"sample_type": obs_template.sample_type,
-					"container_closure_color": frappe.db.get_value(
-						"Observation Template",
-						service_request.template_dn,
-						"container_closure_color",
-					),
+					"sample": template.sample,
+					"sample_type": template.sample_type,
+					"container_closure_color": template.container_closure_color,
 					"component_observations": json.dumps(data),
-					"uom": obs_template.uom,
+					"uom": template.uom,
 					"status": "Open",
-					"sample_qty": obs_template.sample_qty,
+					"sample_qty": template.sample_qty,
 					"component_observation_parent": observation.name,
 					"service_request": service_request.name,
 					"practitioner": service_request.practitioner,
@@ -387,11 +383,7 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 						"observation_template": service_request.template_dn,
 						"sample": template.sample,
 						"sample_type": template.sample_type,
-						"container_closure_color": frappe.db.get_value(
-							"Observation Template",
-							service_request.template_dn,
-							"container_closure_color",
-						),
+						"container_closure_color": template.container_closure_color,
 						"uom": template.uom,
 						"status": "Open",
 						"sample_qty": template.sample_qty,
@@ -441,9 +433,7 @@ def create_sample_collection(patient, service_request, appointment=None, templat
 				"observation_template": service_request.template_dn,
 				"sample": template.sample,
 				"sample_type": template.sample_type,
-				"container_closure_color": frappe.db.get_value(
-					"Observation Template", service_request.template_dn, "container_closure_color"
-				),
+				"container_closure_color": template.container_closure_color,
 				"uom": template.uom,
 				"sample_qty": template.sample_qty,
 				"service_request": service_request.name,
@@ -465,6 +455,8 @@ def create_observation(service_request, appointment=None):
 	doc.reference_doctype = "Patient Encounter"
 	doc.reference_docname = service_request.order_group
 	doc.service_request = service_request.name
+	# a standalone order has no order_group to mark the Observation as created from it
+	doc.flags.created_from_order = True
 	doc.insert()
 	return doc
 
@@ -481,6 +473,8 @@ def insert_diagnostic_report(doc, sample_collection=None):
 
 
 def check_observation_sample_exist(service_request):
+	"""Locking reads: under REPEATABLE READ a plain read misses work the request
+	that held the order lock before this one committed."""
 	name_ref_in_child = frappe.db.get_value(
 		"Observation Sample Collection",
 		{
@@ -489,17 +483,19 @@ def check_observation_sample_exist(service_request):
 			"docstatus": ["!=", 2],
 		},
 		"parent",
+		for_update=True,
 	)
 	if name_ref_in_child:
 		return name_ref_in_child, "Sample Collection"
 	else:
-		exist_observation = frappe.db.exists(
+		exist_observation = frappe.db.get_value(
 			"Observation",
 			{
 				"service_request": service_request.name,
 				"parent_observation": ["is", "not set"],
 				"docstatus": ["!=", 2],
 			},
+			for_update=True,
 		)
 		if exist_observation:
 			return exist_observation, "Observation"
