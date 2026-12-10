@@ -864,6 +864,25 @@ class TestObservation(HealthcareTestSuite):
 		set_observation_status(observation.name, "Rejected")
 		self.assertTrue(frappe.db.exists("Observation", {"service_request": service_request, "docstatus": 0}))
 
+	def test_rejecting_a_panel_linked_by_hand_replaces_it(self):
+		panel = "_Test Observation Grouped without Sample"
+		service_request = order_observation(panel)
+		observation = record_observation(observation_template=panel)
+		observation.service_request = service_request
+		observation.flags.ignore_validate = True
+		observation.save()
+		for component in frappe.get_all(
+			"Observation", {"parent_observation": observation.name}, pluck="name"
+		):
+			frappe.get_doc("Observation", component).update({"result": "5"}).save()
+		set_observation_status(observation.name, "Approved")
+
+		set_observation_status(observation.name, "Rejected")
+
+		replacement = {"service_request": service_request, "docstatus": 0, "has_component": 1}
+		self.assertTrue(frappe.db.exists("Observation", replacement))
+		self.assertEqual(frappe.db.get_value("Observation", observation.name, "docstatus"), 2)
+
 	def create_lab_observation(self, patient, observation_template, result, data_type="Quantity"):
 		observation = frappe.get_doc(
 			{
