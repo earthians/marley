@@ -264,7 +264,7 @@
    "fieldtype": "Link",
    "label": "Service Request",
    "options": "Service Request",
-   "read_only_depends_on": "eval:doc.parent_observation || doc.sales_invoice || doc.reference_docname || doc.appointment || doc.has_component",
+   "read_only_depends_on": "eval:doc.parent_observation || doc.sales_invoice || doc.reference_docname || doc.appointment || doc.has_component || doc.sample_collection_required",
    "search_index": 1
   },
   {
@@ -627,7 +627,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-08 18:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Observation",

@@ -72,54 +72,76 @@ class Observation(Document):
 		if self.service_request:
 			frappe.db.set_value("Service Request", self.service_request, "status", "active-Request Status")
 
+	def on_trash(self):
+		if self.service_request and self.is_recorded_by_hand():
+			delete_empty_service_request_report(self)
+
 	def is_recorded_by_hand(self):
-		"""A panel is left to make_observation, which also creates its components."""
 		return not (
-			self.parent_observation
-			or self.sales_invoice
-			or self.reference_docname
-			or self.appointment
-			or self.has_component
+			self.parent_observation or self.sales_invoice or self.reference_docname or self.appointment
 		)
 
-	def needs_sample(self):
-		return frappe.get_cached_value(
+	def is_left_to_order(self):
+		return self.has_component or frappe.get_cached_value(
 			"Observation Template", self.observation_template, "sample_collection_required"
 		)
 
 	def link_service_request(self):
-		"""An ordered test recorded with New Observation is otherwise billed twice.
-		A sample test is left to its order, which collects the sample."""
-		if self.service_request or not self.is_recorded_by_hand() or self.needs_sample():
+		"""An ordered test recorded with New Observation is otherwise billed twice."""
+		if self.service_request or not self.is_recorded_by_hand():
 			return
 
 		service_requests = get_unrecorded_service_requests(self)
-		if len(service_requests) > 1:
-			frappe.msgprint(
+		if service_requests and self.is_left_to_order():
+			self.warn_order_not_linked(
+				_(
+					"An open Service Request orders {0} for this patient. Record it with Create Observation"
+					" on that Service Request, or the order is billed twice."
+				).format(frappe.bold(self.observation_template))
+			)
+		elif len(service_requests) > 1:
+			self.warn_order_not_linked(
 				_(
 					"{0} open Service Requests match {1} for this patient. Choose the Service Request this"
 					" Observation records, or the order is billed twice."
-				).format(len(service_requests), frappe.bold(self.observation_template)),
-				title=_("Service Request Not Linked"),
-				indicator="orange",
+				).format(len(service_requests), frappe.bold(self.observation_template))
 			)
 		elif service_requests and not get_recording_observation(service_requests[0], self.name):
 			self.service_request = service_requests[0]
 
+	def warn_order_not_linked(self, message):
+		frappe.msgprint(message, title=_("Service Request Not Linked"), indicator="orange")
+
 	def validate_service_request(self):
 		if not self.service_request or not self.is_recorded_by_hand():
 			return
+		if self.has_value_changed("service_request") and not self.flags.replaces:
+			self.validate_service_request_not_left_to_order()
 		if any(self.has_value_changed(field) for field in ("service_request", "patient", "company")):
 			self.validate_service_request_match()
 		if self.has_value_changed("service_request"):
 			self.validate_service_request_unrecorded()
 
+	def validate_service_request_not_left_to_order(self):
+		if self.is_left_to_order():
+			frappe.throw(
+				_(
+					"{0} is a panel or needs a sample. Record Service Request {1} with Create Observation on"
+					" the Service Request."
+				).format(frappe.bold(self.observation_template), frappe.bold(self.service_request)),
+				title=_("Wrong Service Request"),
+			)
+
 	def validate_service_request_match(self):
 		service_request = frappe.db.get_value(
-			"Service Request", self.service_request, ["patient", "template_dn", "company"], as_dict=True
+			"Service Request",
+			self.service_request,
+			["patient", "template_dt", "template_dn", "company"],
+			as_dict=True,
 		)
 		if service_request and (
 			service_request.patient != self.patient
+			or service_request.template_dt != "Observation Template"
 			or service_request.template_dn != self.observation_template
 			or service_request.company != self.company
 		):
@@ -815,6 +837,9 @@ def get_unrecorded_service_requests(observation):
 def get_recording_observation(service_request, observation_name):
 	"""The Service Request lock makes a second save wait for the first, and the locking read
 	then sees its Observation. The patient filter keeps the lock on that patient's rows."""
+	order = frappe.db.get_value("Service Request", service_request, ["source_doc", "order_group"])
+	if order:
+		lock_report_order(*order)
 	patient = frappe.db.get_value("Service Request", service_request, "patient", for_update=True)
 	observation = frappe.qb.DocType("Observation")
 	query = (
@@ -896,6 +921,7 @@ def set_observation_status(
 		new_doc.docstatus = 0
 		new_doc.status = ""
 		new_doc.disapproval_reason = ""
+		new_doc.flags.replaces = observation_doc.name
 		if parent_obs:
 			new_doc.parent_observation = parent_obs
 		replace_consumables(new_doc, observation_doc, repeat_test)
@@ -1081,10 +1107,52 @@ def make_service_request_report(doc):
 	from healthcare.healthcare.doctype.service_request.service_request import insert_diagnostic_report
 
 	ref_doctype, ref_docname = get_report_reference(doc)
-	if ref_docname and not frappe.db.exists(
-		"Diagnostic Report", {"ref_doctype": ref_doctype, "docname": ref_docname}
-	):
+	if not ref_docname:
+		return
+	lock_report_order(ref_doctype, ref_docname)
+	if not get_order_report(ref_doctype, ref_docname):
 		insert_diagnostic_report(frappe.get_cached_doc("Service Request", doc.service_request))
+
+
+def delete_empty_service_request_report(doc):
+	ref_doctype, ref_docname = get_report_reference(doc)
+	if not ref_docname:
+		return
+	lock_report_order(ref_doctype, ref_docname)
+	report = get_order_report(ref_doctype, ref_docname, ["name", "sample_collection"])
+	if not report or report[1] or order_has_other_observation(ref_doctype, ref_docname, doc.name):
+		return
+	frappe.delete_doc("Diagnostic Report", report[0], ignore_permissions=True)
+
+
+def lock_report_order(ref_doctype, ref_docname):
+	if ref_docname:
+		frappe.db.get_value(ref_doctype, ref_docname, "name", for_update=True)
+
+
+def get_order_report(ref_doctype, ref_docname, fields="name"):
+	return frappe.db.get_value(
+		"Diagnostic Report", {"ref_doctype": ref_doctype, "docname": ref_docname}, fields, for_update=True
+	)
+
+
+def order_has_other_observation(source_doc, order_group, observation_name):
+	service_requests = frappe.get_all(
+		"Service Request", {"source_doc": source_doc, "order_group": order_group}, pluck="name"
+	)
+	if not service_requests:
+		return False
+	filters = {
+		"service_request": ["in", service_requests],
+		"name": ["!=", observation_name],
+		"docstatus": ["!=", 2],
+	}
+	frappe.db.savepoint("order_has_other_observation")
+	try:
+		return bool(frappe.db.get_value("Observation", filters, for_update=True, wait=False))
+	except frappe.QueryTimeoutError:
+		frappe.db.rollback(save_point="order_has_other_observation")
+		return True
 
 
 def set_diagnostic_report_status(doc):
