@@ -113,9 +113,15 @@ class InpatientRecord(Document):
 
 	def validate(self):
 		self.validate_dates()
-		self.validate_already_scheduled_or_admitted()
-		if self.status in ["Discharged", "Cancelled"]:
-			frappe.db.set_value("Patient", self.patient, {"inpatient_status": None, "inpatient_record": None})
+		is_closed = self.status in ("Discharged", "Cancelled")
+		if self.is_new() or not is_closed:
+			self.validate_already_scheduled_or_admitted()
+		if is_closed:
+			frappe.db.set_value(
+				"Patient",
+				{"name": self.patient, "inpatient_record": self.name},
+				{"inpatient_status": None, "inpatient_record": None},
+			)
 
 		set_item_rate(self)
 		set_total(self)
