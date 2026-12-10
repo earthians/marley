@@ -4,6 +4,10 @@
 import frappe
 from frappe.utils import getdate, nowdate, nowtime
 
+from healthcare.healthcare.doctype.observation.observation import (
+	get_root_observations,
+	set_observation_status,
+)
 from healthcare.healthcare.doctype.patient_encounter.patient_encounter import (
 	create_patient_referral,
 )
@@ -11,6 +15,7 @@ from healthcare.healthcare.doctype.service_request.service_request import (
 	make_appointment,
 	make_clinical_procedure,
 	make_observation,
+	set_service_request_status,
 )
 from healthcare.tests.factories.billing import invoice_service_request
 from healthcare.tests.factories.encounters import (
@@ -222,6 +227,21 @@ class TestServiceRequest(HealthcareTestSuite):
 		self.assertIn(sales_invoice.name, references)
 		self.assertNotIn(cancelled.name, references)
 
+	def test_encounter_report_leaves_out_work_made_on_invoice_submit(self):
+		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		billed_order, template = order_observation_template()
+		invoice_service_request("_Test Patient", billed_order, template, "observation")
+		other_order = frappe.copy_doc(billed_order).insert()
+
+		observation, _doctype = make_observation(other_order.name)
+
+		report = frappe.db.get_value(
+			"Diagnostic Report",
+			{"ref_doctype": "Patient Encounter", "docname": billed_order.order_group},
+		)
+		self.assertEqual([row.name for row in get_root_observations(report)], [observation])
+
 	def test_billing_a_referral_order(self):
 		service_request = frappe.get_doc(
 			{
@@ -259,23 +279,67 @@ class TestServiceRequest(HealthcareTestSuite):
 
 	def test_make_observation_records_a_panel_ordered_without_an_encounter(self):
 		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
-		service_request = frappe.get_doc(
-			{
-				"doctype": "Service Request",
-				"patient": "_Test Patient",
-				"company": "_Test Company",
-				"practitioner": "_Test Healthcare Practitioner 2",
-				"order_date": nowdate(),
-				"order_time": nowtime(),
-				"template_dt": "Observation Template",
-				"template_dn": "_Test Observation Grouped without Sample",
-			}
-		).insert()
+		service_request = order_without_encounter("_Test Patient", "_Test Observation Grouped without Sample")
 
-		make_observation(service_request.name)
+		make_observation(service_request)
 
-		panel = {"service_request": service_request.name, "has_component": 1, "docstatus": 0}
+		panel = {"service_request": service_request, "has_component": 1, "docstatus": 0}
 		self.assertTrue(frappe.db.exists("Observation", panel))
+
+	def test_orders_without_an_encounter_get_a_report_each(self):
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		for patient in ("_Test Patient", "_Test IPD Patient"):
+			service_request = order_without_encounter(patient, "_Test Observation without Sample")
+			observation, _doctype = make_observation(service_request)
+
+			report = frappe.db.get_value(
+				"Diagnostic Report",
+				{"ref_doctype": "Service Request", "docname": service_request},
+				["name", "patient"],
+				as_dict=True,
+			)
+			self.assertEqual(report.patient, patient)
+			self.assertEqual([row.name for row in get_root_observations(report.name)], [observation])
+
+	def test_approving_a_panel_ordered_without_an_encounter_approves_its_report(self):
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		service_request = order_without_encounter("_Test Patient", "_Test Observation Grouped without Sample")
+		make_observation(service_request)
+		panel = frappe.db.get_value("Observation", {"service_request": service_request})
+
+		for component in frappe.get_all("Observation", {"parent_observation": panel}, pluck="name"):
+			frappe.get_doc("Observation", component).update({"result": "5"}).save()
+			set_observation_status(component, "Approved")
+
+		report = {"ref_doctype": "Service Request", "docname": service_request}
+		self.assertEqual(frappe.db.get_value("Diagnostic Report", report, "status"), "Approved")
+
+	def test_report_of_a_revoked_standalone_order_leaves_out_its_observations(self):
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		service_request = order_without_encounter("_Test Patient", "_Test Observation without Sample")
+		make_observation(service_request)
+		report = frappe.db.get_value(
+			"Diagnostic Report", {"ref_doctype": "Service Request", "docname": service_request}
+		)
+
+		set_service_request_status(service_request, "revoked-Request Status")
+
+		self.assertEqual(get_root_observations(report), [])
+
+	def test_cancelling_a_shared_collection_removes_every_order_report(self):
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		orders = [order_without_encounter("_Test Patient", "_Test Observation with Sample") for _ in range(2)]
+		collections = {make_observation(order)[0] for order in orders}
+		self.assertEqual(len(collections), 1)
+		sample_collection = frappe.get_doc("Sample Collection", collections.pop())
+		for row in sample_collection.observation_sample_collection:
+			row.status = "Collected"
+		sample_collection.submit()
+
+		sample_collection.cancel()
+
+		reports = frappe.get_all("Diagnostic Report", {"sample_collection": sample_collection.name})
+		self.assertEqual(reports, [])
 
 	def test_patient_referral(self):
 		patient = "_Test Patient"
@@ -381,6 +445,22 @@ def order_observation_template(template="_Test Observation without Sample"):
 	)
 	name = frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
 	return frappe.get_doc("Service Request", name), template
+
+
+def order_without_encounter(patient, template):
+	service_request = frappe.get_doc(
+		{
+			"doctype": "Service Request",
+			"patient": patient,
+			"company": "_Test Company",
+			"practitioner": "_Test Healthcare Practitioner 2",
+			"order_date": nowdate(),
+			"order_time": nowtime(),
+			"template_dt": "Observation Template",
+			"template_dn": template,
+		}
+	).insert()
+	return service_request.name
 
 
 def create_observation(patient, service_request, obs_template):
