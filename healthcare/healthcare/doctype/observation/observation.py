@@ -40,6 +40,7 @@ class Observation(Document):
 		self.set_status()
 		self.validate_approval()
 		self.validate_service_request()
+		self.set_invoiced_from_order()
 		self.reference = get_observation_reference(self)
 		self.result_flag, self.result_flag_color = get_observation_result_flag(self)
 		self.validate_input()
@@ -112,6 +113,27 @@ class Observation(Document):
 			)
 		elif service_requests and not get_recording_observation(service_requests[0], self.name):
 			self.service_request = service_requests[0]
+
+	def set_invoiced_from_order(self):
+		"""An order billed before its Observation exists is not billed again."""
+		if self.is_new():
+			self.invoiced = self.invoiced or self.is_order_invoiced()
+		elif self.has_value_changed("service_request"):
+			# The new order decides billing, unless an invoice billed this Observation itself.
+			self.invoiced = self.is_billed_itself() or self.is_order_invoiced()
+
+	def is_order_invoiced(self):
+		if not self.service_request:
+			return False
+		return frappe.db.get_value("Service Request", self.service_request, "billing_status") == "Invoiced"
+
+	def is_billed_itself(self):
+		return bool(self.sales_invoice) or bool(
+			frappe.db.exists(
+				"Sales Invoice Item",
+				{"reference_dt": "Observation", "reference_dn": self.name, "docstatus": 1},
+			)
+		)
 
 	def warn_order_not_linked(self, message):
 		frappe.msgprint(message, title=_("Service Request Not Linked"), indicator="orange")
