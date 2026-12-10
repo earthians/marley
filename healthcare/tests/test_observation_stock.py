@@ -17,6 +17,7 @@ from healthcare.tests.factories.lab import (
 	TUBE,
 	WAREHOUSE,
 	add_uom_conversion,
+	collected_from,
 	collection_for,
 	consuming_template,
 	create_lab_sample_leaf,
@@ -76,11 +77,13 @@ class TestObservationStock(HealthcareTestSuite):
 		template = reagent_template("Stock Doppler", unit_type=ANALYSER)
 		request = service_request_for(template, "_Test Consumables Ultrasound")
 
+		collected = collected_from(template)
+
 		self.assertEqual(get_service_unit_type(template.name, request), "_Test Consumables Ultrasound")
-		new_observation(template, service_request=request, service_unit=ultrasound)
+		new_observation(template, service_request=request, service_unit=ultrasound, **collected)
 		second_request = service_request_for(template, "_Test Consumables Ultrasound")
-		with self.assertRaises(frappe.ValidationError):
-			new_observation(template, service_request=second_request, service_unit=analyser)
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot perform this observation"):
+			new_observation(template, service_request=second_request, service_unit=analyser, **collected)
 
 	def test_an_automatic_warehouse_follows_a_newly_chosen_unit(self):
 		frappe.db.set_value("Company", "_Test Company", "default_warehouse", WAREHOUSE)
