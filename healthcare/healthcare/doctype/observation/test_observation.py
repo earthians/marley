@@ -90,6 +90,45 @@ class TestObservation(HealthcareTestSuite):
 			)
 		)
 
+	def test_invoice_bills_existing_observation_without_creating_duplicate_work(self):
+		self.enable_observation_on_invoice_submit()
+		patient = self.get_test_patient()
+		customer = frappe.db.get_value("Patient", patient, "customer")
+		without_sample = "_Test Observation without Sample"
+		with_sample = "_Test Observation with Sample"
+		cases = ((without_sample, None), (with_sample, None), (with_sample, without_sample))
+
+		for existing_template, new_template in cases:
+			with self.subTest(existing_template=existing_template, new_template=new_template):
+				observation = self.create_lab_observation(patient, existing_template, "100")
+				set_observation_status(observation.name, "Approved")
+				item = frappe.get_cached_value("Observation Template", existing_template, "item")
+				invoice = frappe.new_doc(
+					"Sales Invoice", company=observation.company, patient=patient, customer=customer
+				)
+				invoice.append(
+					"items",
+					{
+						"item_code": item,
+						"qty": 1,
+						"rate": 300,
+						"reference_dt": "Observation",
+						"reference_dn": observation.name,
+					},
+				)
+				if new_template:
+					new_item = frappe.get_cached_value("Observation Template", new_template, "item")
+					invoice.append("items", {"item_code": new_item, "qty": 1, "rate": 300})
+				invoice.submit()
+
+				self.assertTrue(observation.reload().invoiced)
+				created = frappe.get_all(
+					"Observation", filters={"sales_invoice": invoice.name}, pluck="observation_template"
+				)
+				self.assertEqual(created, [new_template] if new_template else [])
+				sample_filters = {"reference_doc": "Sales Invoice", "reference_name": invoice.name}
+				self.assertFalse(frappe.db.exists("Sample Collection", sample_filters))
+
 	def test_has_component_observation_from_invoice_without_sample(self):
 		self.enable_observation_on_invoice_submit()
 
