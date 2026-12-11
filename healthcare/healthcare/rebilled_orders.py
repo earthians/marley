@@ -117,6 +117,15 @@ def replace_report(invoice, report):
 	)
 
 
+def get_order_invoice(service_request):
+	"""The submitted invoice that bills the order now."""
+	return frappe.db.get_value(
+		"Sales Invoice Item",
+		{"reference_dt": "Service Request", "reference_dn": service_request, "docstatus": 1},
+		"parent",
+	)
+
+
 def get_invoice_report(invoice):
 	return frappe.db.get_value("Diagnostic Report", {"ref_doctype": "Sales Invoice", "docname": invoice})
 
