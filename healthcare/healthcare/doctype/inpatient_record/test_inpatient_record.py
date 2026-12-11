@@ -48,7 +48,9 @@ class TestInpatientRecord(HealthcareTestSuite):
 
 		ip_record1 = frappe.get_doc("Inpatient Record", ip_record.name)
 		# Validate Pending Invoices
-		self.assertRaises(frappe.ValidationError, ip_record.discharge)
+		self.assertRaises(
+			frappe.ValidationError, frappe.get_doc("Inpatient Record", ip_record.name).discharge
+		)
 		mark_invoiced_inpatient_occupancy(ip_record1)
 
 		discharge_patient(ip_record1)

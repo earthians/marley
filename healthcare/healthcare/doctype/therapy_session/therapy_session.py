@@ -23,6 +23,15 @@ from healthcare.healthcare.utils import validate_nursing_tasks
 
 class TherapySession(Document):
 	def validate(self):
+		if self.patient and self.therapy_plan:
+			plan_patient = frappe.db.get_value("Therapy Plan", self.therapy_plan, "patient")
+			if self.patient != plan_patient:
+				frappe.throw(
+					_(
+						"The patient on the Therapy Session must match the patient on the selected Therapy Plan."
+					)
+				)
+
 		self.set_exercises_from_therapy_type()
 		self.validate_duplicate()
 		self.set_total_counts()

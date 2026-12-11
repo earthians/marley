@@ -139,20 +139,26 @@ class InpatientRecord(Document):
 	def validate_already_scheduled_or_admitted(self):
 		inpatient_record = frappe.qb.DocType("Inpatient Record")
 
-		ip_record = (
+		open_records = (
 			frappe.qb.from_(inpatient_record)
 			.select(inpatient_record.name, inpatient_record.status)
-			.where(inpatient_record.status.isin(["Admitted", "Admission Scheduled"]))
+			.where(inpatient_record.status.isin(["Admission Scheduled", "Admitted", "Discharge Scheduled"]))
 			.where(inpatient_record.name != self.name)
 			.where(inpatient_record.patient == self.patient)
+			.limit(1)
 		).run(as_dict=True)
 
-		if ip_record:
-			msg = _(
-				(f"Already {ip_record[0].status} Patient {self.patient} with Inpatient Record ")
-				+ f""" <b><a href="/app/Form/Inpatient Record/{ip_record[0].name}">{ip_record[0].name}</a></b>"""
+		if open_records:
+			frappe.throw(self.get_open_record_message(open_records[0]), title=_("Already Admitted"))
+
+	def get_open_record_message(self, open_record):
+		if frappe.has_permission("Inpatient Record", "read", open_record.name):
+			return _("Patient {0} already has Inpatient Record {1} with status {2}").format(
+				self.patient, get_link_to_form("Inpatient Record", open_record.name), _(open_record.status)
 			)
-			frappe.throw(msg)
+		return _("Patient {0} already has an Inpatient Record with status {1}").format(
+			self.patient, _(open_record.status)
+		)
 
 	@frappe.whitelist()
 	def admit(
@@ -163,11 +169,22 @@ class InpatientRecord(Document):
 		currency: str | None = None,
 		price_list: str | None = None,
 	):
+		validate_status(
+			self,
+			"Admission Scheduled",
+			_("Only a scheduled admission can be admitted. Inpatient Record {0} is {1}."),
+		)
+		validate_check_in_not_in_future(check_in)
 		admit_patient(self, service_unit, check_in, expected_discharge, currency, price_list)
 		create_orders_from_treatment_counselling(self)
 
 	@frappe.whitelist()
 	def discharge(self):
+		validate_status(
+			self,
+			"Discharge Scheduled",
+			_("Only a scheduled discharge can be completed. Inpatient Record {0} is {1}."),
+		)
 		discharge_patient(self)
 
 	@frappe.whitelist()
@@ -178,6 +195,7 @@ class InpatientRecord(Document):
 		leave_from: str | None = None,
 		txred: int = 0,
 	):
+		validate_check_in_not_in_future(check_in)
 		if leave_from:
 			patient_leave_service_unit(self, check_in, leave_from)
 		if service_unit:
@@ -303,6 +321,7 @@ def schedule_inpatient(admission_order: str | dict) -> None:
 	if isinstance(admission_order, str):
 		admission_order = json.loads(admission_order)  # admission order via Encounter
 
+	validate_admission_ordered_for(admission_order.get("admission_ordered_for"))
 	if admission_order.get("treatment_plan_template") and frappe.db.get_value(
 		"Treatment Plan Template",
 		admission_order.get("treatment_plan_template"),
@@ -311,6 +330,16 @@ def schedule_inpatient(admission_order: str | dict) -> None:
 		make_treatment_counselling(admission_order)
 	else:
 		create_inpatient_record(admission_order)
+
+
+def validate_admission_ordered_for(admission_ordered_for):
+	if admission_ordered_for and getdate(admission_ordered_for) < getdate(today()):
+		frappe.throw(
+			_("Admission Ordered For {0} cannot be earlier than today").format(
+				frappe.format(admission_ordered_for, "Date")
+			),
+			title=_("Invalid Admission Date"),
+		)
 
 
 def create_inpatient_record(admission_order):
@@ -370,8 +399,14 @@ def schedule_discharge(discharge_order: str) -> None:
 	if inpatient_record_id:
 		frappe.has_permission("Inpatient Record", "write", inpatient_record_id, throw=True)
 		inpatient_record = frappe.get_doc("Inpatient Record", inpatient_record_id)
+		validate_status(
+			inpatient_record,
+			"Admitted",
+			_("Only an admitted patient can have a discharge scheduled. Inpatient Record {0} is {1}."),
+		)
 
 		set_details_from_ip_order(inpatient_record, discharge_order, DISCHARGE_ORDER_FIELDS)
+		stamp_discharge_order(inpatient_record)
 		inpatient_record.status = "Discharge Scheduled"
 		inpatient_record.save(ignore_permissions=True)
 
@@ -392,6 +427,13 @@ def schedule_discharge(discharge_order: str) -> None:
 				inpatient_record,
 				start_time=now_datetime(),
 			)
+
+
+def stamp_discharge_order(inpatient_record):
+	"""The discharge times are the server's, whatever the order sends."""
+	inpatient_record.discharge_ordered_datetime = now_datetime()
+	inpatient_record.discharge_ordered_date = getdate(inpatient_record.discharge_ordered_datetime)
+	inpatient_record.discharge_datetime = None
 
 
 def set_details_from_ip_order(doc, ip_order, fields):
@@ -616,6 +658,16 @@ def admit_patient(
 	)
 
 
+def validate_check_in_not_in_future(check_in):
+	if get_datetime(check_in) > now_datetime():
+		frappe.throw(
+			_("Check In {0} cannot be later than the current time").format(
+				frappe.format(check_in, "Datetime")
+			),
+			title=_("Invalid Check In"),
+		)
+
+
 def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 	if any(
 		(inpat_occup.service_unit == service_unit and inpat_occup.left == 0)
@@ -688,15 +740,40 @@ def get_leave_from(
 def set_ip_order_cancelled(inpatient_record: str, reason: str, encounter: str | None = None) -> None:
 	frappe.has_permission("Inpatient Record", "write", inpatient_record, throw=True)
 	inpatient_record = frappe.get_doc("Inpatient Record", inpatient_record)
-	if inpatient_record.status == "Admission Scheduled":
-		inpatient_record.status = "Cancelled"
-		inpatient_record.reason_for_cancellation = reason
-		inpatient_record.save(ignore_permissions=True)
-		encounter_name = encounter if encounter else inpatient_record.admission_encounter
-		if encounter_name:
-			frappe.db.set_value(
-				"Patient Encounter", encounter_name, {"inpatient_status": None, "inpatient_record": None}
+	validate_status(
+		inpatient_record,
+		"Admission Scheduled",
+		_("Only a scheduled admission can be cancelled. Inpatient Record {0} is {1}."),
+	)
+	validate_cancellation_encounter(inpatient_record, encounter)
+	inpatient_record.status = "Cancelled"
+	inpatient_record.reason_for_cancellation = reason
+	inpatient_record.cancellation_encounter = encounter
+	inpatient_record.cancellation_datetime = now_datetime()
+	inpatient_record.save(ignore_permissions=True)
+	frappe.db.set_value(
+		"Patient Encounter",
+		{"inpatient_record": inpatient_record.name},
+		{"inpatient_status": None, "inpatient_record": None},
+	)
+
+
+def validate_status(inpatient_record, required_status, message):
+	if inpatient_record.status != required_status:
+		frappe.throw(
+			message.format(inpatient_record.name, _(inpatient_record.status)), title=_("Invalid Status")
+		)
+
+
+def validate_cancellation_encounter(inpatient_record, encounter):
+	if encounter and (
+		frappe.db.get_value("Patient Encounter", encounter, "inpatient_record") != inpatient_record.name
+	):
+		frappe.throw(
+			_("Patient Encounter {0} is not linked to Inpatient Record {1}").format(
+				encounter, inpatient_record.name
 			)
+		)
 
 
 @frappe.whitelist()

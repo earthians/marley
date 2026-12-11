@@ -23,6 +23,7 @@ from healthcare.healthcare.doctype.sample_collection.collection_consumables impo
 	record_consumables,
 	validate_issued_rows,
 )
+from healthcare.healthcare.rebilled_orders import get_order_invoice
 
 
 class SampleCollection(Document):
@@ -97,12 +98,11 @@ class SampleCollection(Document):
 						"Service Request", obs.get("service_request"), "status", "active-Request Status"
 					)
 
-		exist_diagnostic_report = frappe.db.exists(
-			"Diagnostic Report",
-			{"sample_collection": self.name},
-		)
-		if exist_diagnostic_report:
-			frappe.delete_doc("Diagnostic Report", exist_diagnostic_report)
+		# Orders without an encounter share a collection but each has its own report.
+		for diagnostic_report in frappe.get_all(
+			"Diagnostic Report", {"sample_collection": self.name}, pluck="name"
+		):
+			frappe.delete_doc("Diagnostic Report", diagnostic_report)
 
 
 @frappe.whitelist()
@@ -196,6 +196,10 @@ def build_context(selected, sample_collection, component_observations, child_nam
 	)
 	if context.sample_col.docstatus != 0:
 		frappe.throw(_("Samples can only be collected on a draft Sample Collection"))
+	context.invoice_cancelled = (
+		context.sample_col.reference_doc == "Sales Invoice"
+		and frappe.db.get_value("Sales Invoice", context.sample_col.reference_name, "docstatus") == 2
+	)
 	context.child_practitioner = (
 		frappe.db.get_value("Observation Sample Collection", child_name, "practitioner")
 		if child_name
@@ -244,7 +248,7 @@ def collect_sample(context, obs):
 		parent=parent_observation(context, obs),
 		specimen=context.comp_obs_ref.get(obs.get("name"))
 		or context.comp_obs_ref.get(obs.get("observation_template")),
-		invoice=invoice(context),
+		invoice=invoice(context, obs),
 		practitioner=sample_practitioner(context, obs),
 		child=obs.get("reference_child") or "",
 		service_request=obs.get("service_request"),
@@ -276,7 +280,7 @@ def collect_components(context, obs):
 			company=context.sample_col.get("company"),
 			parent=obs.get("component_observation_parent"),
 			specimen=specimen,
-			invoice=invoice(context),
+			invoice=invoice(context, obs),
 			practitioner=sample_practitioner(context, obs),
 			child=obs.get("reference_child") or "",
 			service_request=obs.get("service_request"),
@@ -417,10 +421,13 @@ def find_parent_observation(components, template, parent_template=None):
 	return None
 
 
-def invoice(context):
-	if context.sample_col.reference_doc == "Sales Invoice":
-		return context.sample_col.get("reference_name")
-	return None
+def invoice(context, obs):
+	if context.sample_col.reference_doc != "Sales Invoice":
+		return None
+	if context.invoice_cancelled and obs.get("service_request"):
+		# A collection stays on its cancelled invoice until every order on it is billed again.
+		return get_order_invoice(obs.get("service_request")) or context.sample_col.reference_name
+	return context.sample_col.reference_name
 
 
 def sample_practitioner(context, obs):

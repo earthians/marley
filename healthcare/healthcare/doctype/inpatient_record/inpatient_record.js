@@ -85,7 +85,7 @@ frappe.ui.form.on("Inpatient Record", {
 					]);
 				});
 				frm.add_custom_button(
-					__("Normal"),
+					__("To Another Bed"),
 					function () {
 						transfer_patient_dialog(frm);
 					},
@@ -390,14 +390,17 @@ let admit_patient_dialog = function (frm) {
 
 let transfer_patient_dialog = function (frm) {
 	let dialog = new frappe.ui.Dialog({
-		title: "Transfer Patient",
+		title: __("Transfer to Another Bed"),
 		width: 100,
 		fields: [
 			{
 				fieldtype: "Link",
-				label: "Leave From",
+				label: __("Leave From"),
 				fieldname: "leave_from",
 				options: "Healthcare Service Unit",
+				description: __(
+					"The patient is checked out of this bed at the Check In time below, and the bed becomes vacant.",
+				),
 				reqd: 1,
 				read_only: 1,
 			},
@@ -542,14 +545,17 @@ let transfer_patient_dialog = function (frm) {
 
 let transfer_for_procedure_dialog = function (frm) {
 	let dialog = new frappe.ui.Dialog({
-		title: "Transfer Patient",
+		title: __("Transfer for Procedure"),
 		width: 100,
 		fields: [
 			{
 				fieldtype: "Link",
-				label: "Leave From",
+				label: __("Keeps Bed"),
 				fieldname: "leave_from",
 				options: "Healthcare Service Unit",
+				description: __(
+					"The patient keeps this bed. It is not checked out and stays occupied until the patient returns.",
+				),
 				reqd: 1,
 				read_only: 1,
 			},
@@ -656,18 +662,13 @@ let transfer_for_procedure_dialog = function (frm) {
 var schedule_discharge = function (frm) {
 	var dialog = new frappe.ui.Dialog({
 		title: "Inpatient Discharge",
+		size: "large",
 		fields: [
 			{
 				fieldtype: "Link",
 				label: "Discharge Practitioner",
 				fieldname: "discharge_practitioner",
 				options: "Healthcare Practitioner",
-			},
-			{
-				fieldtype: "Datetime",
-				label: "Discharge Ordered DateTime",
-				fieldname: "discharge_ordered_datetime",
-				default: frappe.datetime.now_datetime(),
 			},
 			{
 				fieldtype: "Date",
@@ -697,9 +698,6 @@ var schedule_discharge = function (frm) {
 			var discharge_order = {
 				patient: frm.doc.patient,
 				discharge_practitioner: dialog.get_value("discharge_practitioner"),
-				discharge_ordered_datetime: dialog.get_value(
-					"discharge_ordered_datetime",
-				),
 				followup_date: dialog.get_value("followup_date"),
 				discharge_instructions: dialog.get_value("discharge_instructions"),
 				discharge_note: dialog.get_value("discharge_note"),
@@ -721,7 +719,6 @@ var schedule_discharge = function (frm) {
 	});
 
 	dialog.show();
-	dialog.$wrapper.find(".modal-dialog").css("width", "800px");
 };
 
 let cancel_ip_order = function (frm) {

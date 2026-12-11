@@ -45,6 +45,10 @@ from healthcare.healthcare.doctype.observation.observation import new_observatio
 from healthcare.healthcare.doctype.observation_template.observation_template import (
 	get_observation_template_details,
 )
+from healthcare.healthcare.rebilled_orders import (
+	move_rebilled_invoice_records,
+	move_rebilled_order_work,
+)
 
 
 @frappe.whitelist()
@@ -1036,10 +1040,32 @@ def get_default_selling_price_list() -> str | None:
 
 
 def manage_invoice_validate(doc, method):
+	validate_service_request_owner(doc)
 	if doc.service_unit and len(doc.items):
 		for item in doc.items:
 			if not item.service_unit:
 				item.service_unit = doc.service_unit
+
+
+def validate_service_request_owner(invoice):
+	"""An invoice item bills only an order of its own patient and company."""
+	items = {
+		item.reference_dn: item
+		for item in invoice.items
+		if item.get("reference_dt") == "Service Request" and item.get("reference_dn")
+	}
+	if not invoice.patient or not items:
+		return
+	orders = frappe.get_all("Service Request", {"name": ["in", list(items)]}, ["name", "patient", "company"])
+	for order in orders:
+		item = items[order.name]
+		if order.patient != (item.get("patient") or invoice.patient) or order.company != invoice.company:
+			frappe.throw(
+				_("Row #{0}: Service Request {1} is not an order of this patient in company {2}").format(
+					item.idx, frappe.bold(order.name), frappe.bold(invoice.company)
+				),
+				title=_("Service Request of Another Patient"),
+			)
 
 
 def manage_invoice_submit_cancel(doc, method):
@@ -1243,19 +1269,7 @@ def set_invoiced(item, method, ref_invoice=None):
 	elif item.reference_dt in ["Service Request", "Medication Request"]:
 		# if order is invoiced, set both order and service transaction as invoiced
 		hso = frappe.get_doc(item.reference_dt, item.reference_dn)
-		if invoiced:
-			hso.update_invoice_details(item.qty)
-		else:
-			hso.update_invoice_details(item.qty * -1)
-
-		# service transaction linking to HSO
-		if item.reference_dt == "Service Request":
-			_template_map = {
-				"Clinical Procedure Template": "Clinical Procedure",
-				"Therapy Type": "Therapy Session",
-				"Lab Test Template": "Lab Test",
-				# "Healthcare Service Unit": "Inpatient Occupancy"
-			}
+		hso.update_invoice_details(item.qty if invoiced else -item.qty)
 
 
 def signed_qty(item, invoiced):
@@ -1742,6 +1756,7 @@ def create_sample_collection_and_observation(doc):
 	meta = frappe.get_meta("Sales Invoice Item", cached=True)
 	diag_report_required = False
 	data = []
+	cancelled_invoices = set()
 	for item in doc.items:
 		# to set patient in item table if not set
 		if meta.has_field("patient") and not item.patient:
@@ -1760,12 +1775,14 @@ def create_sample_collection_and_observation(doc):
 				or frappe.db.exists("Sample Collection", {"service_request": item.get("reference_dn")})
 				or frappe.db.exists("Observation", {"service_request": item.get("reference_dn")})
 			):
+				cancelled_invoices |= move_rebilled_order_work(doc, item.reference_dn)
 				continue
 
-		template_id = frappe.db.exists("Observation Template", {"item": item.item_code})
+		template_id = get_billed_observation_template(item)
 		if template_id:
 			temp_dict = {}
 			temp_dict["name"] = template_id
+			temp_dict["service_request"] = get_ordered_service_request(item)
 			if meta.has_field("patient") and item.get("patient"):
 				temp_dict["patient"] = item.get("patient")
 				temp_dict["child"] = item.get("name")
@@ -1791,6 +1808,7 @@ def create_sample_collection_and_observation(doc):
 		if observation_template:
 			observation_template["patient"] = d.get("patient")
 			observation_template["child"] = d.get("child")
+			observation_template["service_request"] = d.get("service_request")
 			out_data.append(observation_template)
 	if not meta.has_field("patient"):
 		sample_collection = create_sample_collection(doc, doc.patient)
@@ -1830,6 +1848,8 @@ def create_sample_collection_and_observation(doc):
 
 		if diag_report_required:
 			insert_diagnostic_report(doc, patient, sample_collection.name)
+
+	move_rebilled_invoice_records(doc, cancelled_invoices)
 
 
 def create_sample_collection(doc, patient):
@@ -1880,6 +1900,7 @@ def insert_observation_and_sample_collection(
 				invoice=doc.name,
 				child=child if child else "",
 				parent=parent_observation,
+				service_request=grp.get("service_request"),
 			)
 
 		add_to_sample_collection = has_sample_required_component(grp.get("name"))
@@ -1894,6 +1915,7 @@ def insert_observation_and_sample_collection(
 					"sample_type": grp.get("sample_type"),
 					"component_observation_parent": current_parent_observation,
 					"reference_child": child if child else "",
+					"service_request": grp.get("service_request"),
 				},
 			)
 
@@ -1978,6 +2000,7 @@ def insert_observation_and_sample_collection(
 				practitioner=doc.ref_practitioner,
 				invoice=doc.name,
 				child=child if child else "",
+				service_request=grp.get("service_request"),
 			)
 		else:
 			# create sample_colleciton child row for sample_collection_reqd individual templates
@@ -1989,9 +2012,26 @@ def insert_observation_and_sample_collection(
 					"sample": grp.get("sample"),
 					"sample_type": grp.get("sample_type"),
 					"reference_child": child if child else "",
+					"service_request": grp.get("service_request"),
 				},
 			)
 	return sample_collection, diag_report_required
+
+
+def get_ordered_service_request(item):
+	"""The order an invoice row bills, so Create Observation on it finds the work."""
+	return item.reference_dn if item.reference_dt == "Service Request" else None
+
+
+def get_billed_observation_template(item):
+	"""An observation order bills the template it names; templates can share an item."""
+	if item.reference_dt == "Service Request" and item.reference_dn:
+		template_doctype, template = frappe.db.get_value(
+			"Service Request", item.reference_dn, ["template_dt", "template_dn"]
+		) or (None, None)
+		if template_doctype == "Observation Template":
+			return template
+	return frappe.db.exists("Observation Template", {"item": item.item_code})
 
 
 def has_sample_required_component(template_name):

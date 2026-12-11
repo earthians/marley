@@ -57,16 +57,10 @@ healthcare.nursing.NursingDialog = class NursingDialog {
 		this.dialog = new frappe.ui.Dialog({
 			title: __("Nursing Dialog"),
 			size: "extra-large",
+			// A half-entered observation should not be lost to a stray click or Esc.
+			dismissible: "static",
 		});
 		this.dialog.$wrapper.addClass("nursing-station-dialog");
-
-		// A half-entered observation should not be lost to a stray click or Esc.
-		// `show: false` configures the modal without opening it here.
-		this.dialog.$wrapper.modal({
-			backdrop: "static",
-			keyboard: false,
-			show: false,
-		});
 		this.render_layout();
 		this.render_banner();
 		this.render_rail();
