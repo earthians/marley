@@ -224,8 +224,9 @@ def prefill_consumables(doc):
 def validate_stock(doc):
 	"""Where an Observation is performed, and what it uses there."""
 	set_stock_qty(doc)
-	set_service_unit(doc)
-	validate_service_unit(doc)
+	unit_type = service_unit_type(doc.observation_template, doc.service_request)
+	set_service_unit(doc, unit_type)
+	validate_service_unit(doc, unit_type)
 	validate_issued(doc)
 
 
@@ -268,18 +269,15 @@ def replace_consumables(doc, original, repeat_test):
 		doc.set("consumables", [row.as_dict(no_default_fields=True) for row in original.consumables])
 
 
-def set_service_unit(doc):
+def set_service_unit(doc, unit_type):
 	if not doc.service_unit:
-		doc.service_unit = parent_service_unit(doc) or only_unit_of_type(doc)
+		doc.service_unit = parent_service_unit(doc, unit_type) or only_unit_of_type(doc, unit_type)
 	if doc.consume_stock and not doc.stock_entry:
 		set_warehouse(doc, "service_unit")
 
 
-def validate_service_unit(doc):
-	unit_type = observation_unit_type(doc)
-	if not (doc.service_unit and unit_type):
-		return
-	if frappe.db.get_value("Healthcare Service Unit", doc.service_unit, "service_unit_type") != unit_type:
+def validate_service_unit(doc, unit_type):
+	if not unit_fits(doc.service_unit, unit_type):
 		frappe.throw(
 			_("Service Unit {0} cannot perform this observation, it needs a {1}").format(
 				frappe.bold(doc.service_unit), frappe.bold(unit_type)
@@ -287,21 +285,23 @@ def validate_service_unit(doc):
 		)
 
 
-def parent_service_unit(doc):
+def parent_service_unit(doc, unit_type):
 	"""A panel usually runs on one analyser, so components follow their parent,
 	unless the component needs another kind of unit."""
 	if not doc.parent_observation:
 		return None
 	unit = frappe.db.get_value("Observation", doc.parent_observation, "service_unit")
-	unit_type = observation_unit_type(doc)
-	if unit and unit_type:
-		if frappe.db.get_value("Healthcare Service Unit", unit, "service_unit_type") != unit_type:
-			return None
-	return unit
+	return unit if unit_fits(unit, unit_type) else None
 
 
-def only_unit_of_type(doc):
-	unit_type = observation_unit_type(doc)
+def unit_fits(service_unit, unit_type):
+	"""Work that needs no particular kind of unit fits any unit."""
+	if not (service_unit and unit_type):
+		return True
+	return frappe.db.get_value("Healthcare Service Unit", service_unit, "service_unit_type") == unit_type
+
+
+def only_unit_of_type(doc, unit_type):
 	if not unit_type:
 		return None
 	units = frappe.get_all(
@@ -311,10 +311,6 @@ def only_unit_of_type(doc):
 		limit=2,
 	)
 	return units[0] if len(units) == 1 else None
-
-
-def observation_unit_type(doc):
-	return service_unit_type(doc.observation_template, doc.service_request)
 
 
 def issued(doc):
