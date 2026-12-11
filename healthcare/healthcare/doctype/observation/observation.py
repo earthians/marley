@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.workflow import get_workflow_name, get_workflow_state_field
+from frappe.query_builder.functions import IfNull
 from frappe.utils import flt, get_link_to_form, get_time, getdate, now_datetime, nowdate
 
 from erpnext.setup.doctype.terms_and_conditions.terms_and_conditions import (
@@ -117,7 +118,7 @@ class Observation(Document):
 	def set_invoiced_from_order(self):
 		"""An order billed before its Observation exists is not billed again."""
 		if self.is_new():
-			self.invoiced = self.invoiced or self.is_order_invoiced()
+			self.invoiced = self.invoiced or self.is_order_invoiced() or self.is_billed_by_invoice_row()
 		elif self.has_value_changed("service_request"):
 			# The new order decides billing, unless an invoice billed this Observation itself.
 			self.invoiced = self.is_billed_itself() or self.is_order_invoiced()
@@ -126,6 +127,16 @@ class Observation(Document):
 		if not self.service_request:
 			return False
 		return frappe.db.get_value("Service Request", self.service_request, "billing_status") == "Invoiced"
+
+	def is_billed_by_invoice_row(self):
+		"""A row without an order bills its work until its invoice is cancelled or returned."""
+		if self.service_request or not self.sales_invoice:
+			return False
+		if frappe.db.get_value("Sales Invoice", self.sales_invoice, "docstatus") != 1:
+			return False
+		return not self.sales_invoice_item or not frappe.db.exists(
+			"Sales Invoice Item", {"sales_invoice_item": self.sales_invoice_item, "docstatus": 1}
+		)
 
 	def is_billed_itself(self):
 		return bool(self.sales_invoice) or bool(
@@ -1251,16 +1262,32 @@ def has_uncollected_samples(reference, patient):
 		.on(row.parent == collection.name)
 		.select(row.name)
 		.where(
-			(collection.reference_doc == reference[0])
-			& (collection.reference_name == reference[1])
-			& (collection.patient == patient)
+			(collection.patient == patient)
 			& (collection.docstatus != 2)
 			& (row.parenttype == "Sample Collection")
 			& (row.status != "Collected")
+			& get_report_sample_rows(reference, collection, row)
 		)
 		.limit(1)
 	)
 	return bool(query.run())
+
+
+def get_report_sample_rows(reference, collection, row):
+	"""A collection shared by orders billed again on separate invoices stays on one of them,
+	so an ordered row belongs to the report of the invoice that bills its order now.
+	An order without an encounter shares a collection that has no reference, so its rows match by order."""
+	if reference[0] == "Service Request":
+		return row.service_request == reference[1]
+	on_reference = (collection.reference_doc == reference[0]) & (collection.reference_name == reference[1])
+	if reference[0] != "Sales Invoice":
+		return on_reference
+	# Imported here: rebilled_orders imports this module.
+	from healthcare.healthcare.rebilled_orders import get_invoice_orders
+
+	unordered = on_reference & (IfNull(row.service_request, "") == "")
+	orders = get_invoice_orders(reference[1])
+	return unordered | row.service_request.isin(list(orders)) if orders else unordered
 
 
 def get_approved_observations(data):

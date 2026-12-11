@@ -7,6 +7,8 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import flt, getdate, nowtime
 
+from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
+
 from healthcare.healthcare.doctype.observation.observation import (
 	add_note,
 	get_root_observations,
@@ -16,8 +18,11 @@ from healthcare.healthcare.doctype.observation.observation import (
 	set_observation_status,
 )
 from healthcare.healthcare.doctype.service_request.service_request import make_observation
-from healthcare.healthcare.utils import get_observations_to_invoice
-from healthcare.patches.v16_0 import add_patient_to_sales_invoice_item
+from healthcare.healthcare.utils import get_billed_observation_template, get_observations_to_invoice
+from healthcare.patches.v16_0 import (
+	add_patient_to_sales_invoice_item,
+	set_invoiced_on_billed_walk_in_results,
+)
 from healthcare.tests.factories.billing import invoice_item, invoice_items
 from healthcare.tests.factories.lab import (
 	create_mixed_sub_panel_template,
@@ -152,6 +157,179 @@ class TestObservation(HealthcareTestSuite):
 		self.assertFalse(get_invoice_report(cancelled.name))
 		invoice = bill_observation(observation)
 		self.assertEqual(get_root_observations(get_invoice_report(invoice.name))[0].name, observation.name)
+
+	def test_a_credit_note_gives_a_billed_result_back_to_billing(self):
+		self.enable_observation_on_invoice_submit()
+		observation = self.create_lab_observation("_Test Patient", "_Test Observation without Sample", "100")
+		set_observation_status(observation.name, "Approved")
+		sales_invoice = bill_observation(observation)
+		credit_note = make_sales_return(sales_invoice.name)
+
+		credit_note.submit()
+		observation.reload()
+		self.assertEqual((observation.invoiced, observation.sales_invoice), (0, None))
+		self.assertIn(observation.name, billable_observations("_Test Patient"))
+
+		credit_note.cancel()
+		observation.reload()
+		self.assertEqual((observation.invoiced, observation.sales_invoice), (1, sales_invoice.name))
+
+	def test_a_credit_note_gives_walk_in_work_back_to_billing(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(sales_invoice)
+		credit_note = make_sales_return(sales_invoice.name)
+
+		credit_note.submit()
+		self.assertFalse(observation.reload().invoiced)
+		self.assertIn(observation.name, billable_observations("_Test Patient"))
+
+		credit_note.cancel()
+		self.assertTrue(observation.reload().invoiced)
+		self.assertNotIn(observation.name, billable_observations("_Test Patient"))
+
+	def test_a_credit_note_of_walk_in_work_billed_again_cannot_be_cancelled(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(sales_invoice)
+		credit_note = make_sales_return(sales_invoice.name)
+		credit_note.submit()
+		bill_observation(observation)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "is billed again on"):
+			credit_note.cancel()
+
+	def test_cancelling_a_credit_note_bills_again_walk_in_work_given_back_by_a_later_invoice(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(sales_invoice)
+		credit_note = make_sales_return(sales_invoice.name)
+		credit_note.submit()
+		bill_observation(observation).cancel()
+
+		credit_note.cancel()
+
+		observation.reload()
+		self.assertEqual((observation.invoiced, observation.sales_invoice), (1, sales_invoice.name))
+		self.assertNotIn(observation.name, billable_observations("_Test Patient"))
+		self.assertTrue(get_invoice_report(sales_invoice.name))
+
+	def test_walk_in_work_is_invoiced_until_its_invoice_is_cancelled(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(sales_invoice)
+		self.assertTrue(observation.invoiced)
+		self.assertNotIn(observation.name, billable_observations("_Test Patient"))
+
+		sales_invoice.cancel()
+
+		self.assertFalse(observation.reload().invoiced)
+		self.assertIn(observation.name, billable_observations("_Test Patient"))
+
+	def test_rebilling_cancelled_walk_in_work_does_not_create_it_again(self):
+		self.enable_observation_on_invoice_submit()
+		cancelled = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(cancelled)
+		cancelled.cancel()
+
+		sales_invoice = bill_observation(observation)
+
+		results = frappe.get_all(
+			"Observation", {"sales_invoice": ["in", [cancelled.name, sales_invoice.name]]}
+		)
+		self.assertEqual([result.name for result in results], [observation.name])
+		self.assertEqual(observation.reload().sales_invoice, sales_invoice.name)
+		self.assertFalse(get_invoice_report(cancelled.name))
+		self.assertTrue(get_invoice_report(sales_invoice.name))
+
+	def test_unfinished_walk_in_work_stays_billable_after_its_new_invoice_is_cancelled(self):
+		self.enable_observation_on_invoice_submit()
+		cancelled = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(cancelled)
+		cancelled.cancel()
+
+		bill_observation(observation).cancel()
+
+		self.assertEqual(observation.reload().docstatus, 0)
+		self.assertIn(observation.name, billable_observations("_Test Patient"))
+
+	def test_rebilling_a_cancelled_walk_in_panel_moves_its_sample_collection(self):
+		self.enable_observation_on_invoice_submit()
+		cancelled = invoice_item("_Test Patient", "_Test Observation Grouped with Sample")
+		panel = walk_in_result(cancelled)
+		cancelled.cancel()
+
+		sales_invoice = bill_observation(panel)
+
+		collection = {"reference_doc": "Sales Invoice", "patient": "_Test Patient"}
+		references = frappe.get_all("Sample Collection", collection, pluck="reference_name")
+		self.assertIn(sales_invoice.name, references)
+		self.assertNotIn(cancelled.name, references)
+
+	def test_rebilling_a_credited_walk_in_panel_moves_its_sample_collection(self):
+		self.enable_observation_on_invoice_submit()
+		credited = invoice_item("_Test Patient", "_Test Observation Grouped with Sample")
+		panel = walk_in_result(credited)
+		make_sales_return(credited.name).submit()
+
+		sales_invoice = bill_observation(panel)
+
+		collection = {"reference_doc": "Sales Invoice", "patient": "_Test Patient"}
+		references = frappe.get_all("Sample Collection", collection, pluck="reference_name")
+		self.assertIn(sales_invoice.name, references)
+		self.assertNotIn(credited.name, references)
+
+	def test_giving_back_a_billed_result_refreshes_the_report_it_leaves(self):
+		self.enable_observation_on_invoice_submit()
+		observation = self.create_lab_observation("_Test Patient", "_Test Observation without Sample", "100")
+		set_observation_status(observation.name, "Approved")
+		invoice = bill_observations([observation], new_templates=["_Test Observation Operand 2"])
+		report = get_invoice_report(invoice.name)
+		self.assertEqual(frappe.db.get_value("Diagnostic Report", report, "status"), "Partially Approved")
+
+		invoice.cancel()
+
+		self.assertEqual(frappe.db.get_value("Diagnostic Report", report, "status"), "Open")
+
+	def test_an_uncollected_walk_in_sample_stays_on_its_cancelled_invoice(self):
+		self.enable_observation_on_invoice_submit()
+		cancelled = invoice_items(
+			"_Test Patient",
+			[{"item": "_Test Observation without Sample"}, {"item": "_Test Observation with Sample"}],
+		)
+		observation = walk_in_result(cancelled, "_Test Observation without Sample")
+		cancelled.cancel()
+
+		bill_observation(observation)
+
+		collection = {"reference_doc": "Sales Invoice", "reference_name": cancelled.name}
+		self.assertTrue(frappe.db.exists("Sample Collection", collection))
+
+	def test_an_item_on_two_templates_cannot_be_billed_without_an_order(self):
+		self.enable_observation_on_invoice_submit()
+		with self.assertRaisesRegex(frappe.ValidationError, "more than one Observation Template"):
+			invoice_item("_Test Patient", "_Test Observation Shared Item")
+
+	def test_a_row_billing_another_record_does_not_make_an_observation_from_its_item(self):
+		item = frappe.get_cached_value("Observation Template", "_Test Observation without Sample", "item")
+		row = frappe._dict(item_code=item, reference_dt="Patient Appointment", reference_dn="_Test")
+		self.assertIsNone(get_billed_observation_template(row))
+		self.assertEqual(
+			get_billed_observation_template(frappe._dict(item_code=item)), "_Test Observation without Sample"
+		)
+
+	def test_patch_marks_billed_walk_in_work_invoiced(self):
+		self.enable_observation_on_invoice_submit()
+		billed = walk_in_result(invoice_item("_Test Patient", "_Test Observation without Sample"))
+		returned_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		returned = walk_in_result(returned_invoice)
+		make_sales_return(returned_invoice.name).submit()
+		frappe.db.set_value("Observation", {"name": ["in", [billed.name, returned.name]]}, "invoiced", 0)
+
+		set_invoiced_on_billed_walk_in_results.execute()
+
+		self.assertTrue(billed.reload().invoiced)
+		self.assertFalse(returned.reload().invoiced)
 
 	def test_a_report_with_a_test_waiting_for_its_sample_is_not_approved(self):
 		self.enable_observation_on_invoice_submit()
@@ -1243,6 +1421,19 @@ def bill_observations(observations, patient=None, new_templates=None):
 		invoice.append("items", {"item_code": item, "qty": 1, "rate": 300})
 	invoice.submit()
 	return invoice
+
+
+def walk_in_result(sales_invoice, observation_template=None):
+	"""The top-level result an invoice row without an order made."""
+	filters = {"sales_invoice": sales_invoice.name, "parent_observation": ["is", "not set"]}
+	if observation_template:
+		filters["observation_template"] = observation_template
+	return frappe.get_doc("Observation", frappe.db.get_value("Observation", filters))
+
+
+def billable_observations(patient):
+	patient = frappe.get_doc("Patient", patient)
+	return [row["reference_name"] for row in get_observations_to_invoice(patient, "_Test Company")]
 
 
 def get_invoice_report(sales_invoice):
