@@ -11,6 +11,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import (
+	cint,
 	flt,
 	get_datetime,
 	get_link_to_form,
@@ -454,11 +455,16 @@ def check_out_inpatient(inpatient_record):
 		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 			if inpatient_occupancy.left != 1:
 				close_at_discharge(inpatient_occupancy)
-				inpatient_occupancy.left = True
-				inpatient_occupancy.check_out = now_datetime()
-				frappe.db.set_value(
-					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
-				)
+				check_out_of_bed(inpatient_occupancy, now_datetime())
+
+
+def check_out_of_bed(inpatient_occupancy, check_out):
+	"""A bed left without a check out would bill rent until now, and stay occupied."""
+	inpatient_occupancy.left = 1
+	inpatient_occupancy.check_out = check_out
+	frappe.db.set_value(
+		"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
+	)
 
 
 def discharge_patient(inpatient_record):
@@ -683,16 +689,15 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 			title=_("Service Unit Occupied"),
 		)
 
+	if not txred:
+		for inpat_occup in inpatient_record.inpatient_occupancies:
+			if inpat_occup.transferred_for_procedure == 0 and inpat_occup.left == 0:
+				check_out_of_bed(inpat_occup, check_in)
+
 	item_line = inpatient_record.append("inpatient_occupancies", {})
 	item_line.service_unit = service_unit
 	item_line.check_in = check_in
-
-	if txred:
-		item_line.transferred_for_procedure = 1
-	else:
-		for inpat_occup in inpatient_record.inpatient_occupancies:
-			if inpat_occup.transferred_for_procedure == 0 and inpat_occup.left == 0:
-				inpat_occup.left = 1
+	item_line.transferred_for_procedure = cint(txred)
 
 	inpatient_record.save(ignore_permissions=True)
 
@@ -703,11 +708,7 @@ def patient_leave_service_unit(inpatient_record, check_out, leave_from):
 	if inpatient_record.inpatient_occupancies:
 		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 			if inpatient_occupancy.left != 1 and inpatient_occupancy.service_unit == leave_from:
-				inpatient_occupancy.left = True
-				inpatient_occupancy.check_out = check_out
-				frappe.db.set_value(
-					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
-				)
+				check_out_of_bed(inpatient_occupancy, check_out)
 	inpatient_record.save(ignore_permissions=True)
 
 
