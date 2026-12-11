@@ -227,6 +227,18 @@ class TestServiceRequest(HealthcareTestSuite):
 		self.assertIn(sales_invoice.name, references)
 		self.assertNotIn(cancelled.name, references)
 
+	def test_rebilling_with_a_new_order_drops_the_empty_old_report(self):
+		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
+		rebilled_order, template = order_observation_template("_Test Observation Grouped without Sample")
+		cancelled = invoice_service_request("_Test Patient", rebilled_order, template, "observation")
+		cancelled.cancel()
+		new_order = order_observation_template("_Test Observation Grouped with Sample")
+
+		sales_invoice = invoice_orders([new_order, (rebilled_order, template)])
+
+		self.assertFalse(frappe.db.exists("Diagnostic Report", {"docname": cancelled.name}))
+		self.assertEqual(frappe.db.count("Diagnostic Report", {"docname": sales_invoice.name}), 1)
+
 	def test_encounter_report_leaves_out_work_made_on_invoice_submit(self):
 		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
 		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
@@ -445,6 +457,18 @@ def order_observation_template(template="_Test Observation without Sample"):
 	)
 	name = frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
 	return frappe.get_doc("Service Request", name), template
+
+
+def invoice_orders(orders):
+	"""One submitted invoice billing each (order, template) pair."""
+	sales_invoice = invoice_service_request("_Test Patient", *orders[0], "observation", submit=False)
+	for order, template in orders[1:]:
+		item = sales_invoice.items[0].as_dict(no_default_fields=True)
+		sales_invoice.append(
+			"items", {**item, "reference_dn": order.name, "item_code": template.item, "rate": template.rate}
+		)
+	sales_invoice.submit()
+	return sales_invoice
 
 
 def order_without_encounter(patient, template):
