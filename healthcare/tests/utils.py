@@ -499,6 +499,25 @@ class BootStrapTestData:
 				"rate": 300,
 			},
 			{
+				# One part waits for a sample, the other doesn't.
+				"doctype": "Observation Template",
+				"observation": "_Test Observation Grouped Mixed",
+				"abbr": "OGM",
+				"item_code": "_Test Observation Grouped Mixed",
+				"has_component": 1,
+				"observation_category": "Laboratory",
+				"permitted_data_type": "Quantity",
+				"permitted_unit": "mg / dl",
+				"item_group": "Services",
+				"sample_collection_required": 1,
+				"is_billable": 1,
+				"rate": 300,
+				"observation_component": [
+					{"observation_template": "_Test Observation with Sample", "abbr": "OWS"},
+					{"observation_template": "_Test Observation without Sample", "abbr": "OWOS"},
+				],
+			},
+			{
 				"doctype": "Observation Template",
 				"observation": "_Test COVID RT PCR",
 				"abbr": "RTPCR",
