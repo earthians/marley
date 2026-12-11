@@ -5,13 +5,13 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder import Case, Order
-from frappe.query_builder.functions import IfNull, Max
+from frappe.query_builder.functions import Coalesce, IfNull, Max
 from frappe.utils import get_datetime, get_email_address, get_time, getdate
 
 import erpnext
 
 from healthcare.healthcare.doctype.observation.observation import get_observation_reference
-from healthcare.healthcare.rebilled_orders import get_order_invoice
+from healthcare.healthcare.rebilled_orders import get_order_invoice, get_order_invoice_query
 from healthcare.healthcare.utils import get_appointment_billing_item_and_rate
 
 
@@ -456,9 +456,9 @@ def get_data_from_service_requests(patients):
 	invoice_report = frappe.qb.DocType("Diagnostic Report").as_("invoice_report")
 	patient = frappe.qb.DocType("Patient")
 	# Mirrors get_root_observations: work billed on an invoice is on that invoice's report,
-	# also while its root waits for approval.
-	root_invoice = get_order_root_invoice(service_request)
-	billed = IfNull(root_invoice, "") != ""
+	# also while its root waits for approval, or for its sample before it has a root.
+	root_invoice = Coalesce(get_order_root_invoice(service_request), get_order_invoice_query(service_request))
+	billed = invoice_report.name.notnull()
 	# Mirrors get_order_reference: an order without an encounter reports on itself.
 	grouped = IfNull(service_request.order_group, "") != ""
 	report_doctype = Case().when(grouped, service_request.source_doc).else_("Service Request")
