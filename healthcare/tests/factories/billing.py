@@ -178,7 +178,7 @@ def get_new_insurance_policy(patient, eligibility_plan=None):
 	return insurance_policy
 
 
-def invoice_service_request(patient, service_request, template, type):
+def invoice_service_request(patient, service_request, template, type, submit=True):
 	sales_invoice = frappe.new_doc("Sales Invoice")
 	sales_invoice.patient = patient
 	sales_invoice.customer = frappe.db.get_value("Patient", patient, "customer")
@@ -258,5 +258,6 @@ def invoice_service_request(patient, service_request, template, type):
 
 	sales_invoice.set_missing_values()
 
-	sales_invoice.submit()
+	if submit:
+		sales_invoice.submit()
 	return sales_invoice
