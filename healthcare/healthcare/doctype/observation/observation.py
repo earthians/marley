@@ -1224,22 +1224,43 @@ def set_diagnostic_report_status(doc):
 		)
 
 		if diagnostic_report:
-			out_data, obs_length = get_observation_details(diagnostic_report)
-			approved_observations = get_approved_observations(out_data)
-
+			set_status = get_report_status(diagnostic_report, (ref_doctype, ref_docname), doc.patient)
 			workflow_name = get_workflow_name("Diagnostic Report")
 			workflow_state_field = get_workflow_state_field(workflow_name)
-			if obs_length == len(approved_observations):
-				set_status = "Approved"
-			elif len(approved_observations) > 0:
-				set_status = "Partially Approved"
-			else:
-				set_status = "Open"
-
 			set_value_dict = {"status": set_status}
 			if workflow_state_field:
 				set_value_dict[workflow_state_field] = set_status
 			frappe.db.set_value("Diagnostic Report", diagnostic_report, set_value_dict, update_modified=False)
+
+
+def get_report_status(diagnostic_report, reference, patient):
+	out_data, obs_length = get_observation_details(diagnostic_report)
+	approved = len(get_approved_observations(out_data))
+	if obs_length == approved and not has_uncollected_samples(reference, patient):
+		return "Approved"
+	return "Partially Approved" if approved else "Open"
+
+
+def has_uncollected_samples(reference, patient):
+	"""A test waiting for its sample has no Observation yet, but its report is not complete."""
+	collection = frappe.qb.DocType("Sample Collection")
+	row = frappe.qb.DocType("Observation Sample Collection")
+	query = (
+		frappe.qb.from_(collection)
+		.join(row)
+		.on(row.parent == collection.name)
+		.select(row.name)
+		.where(
+			(collection.reference_doc == reference[0])
+			& (collection.reference_name == reference[1])
+			& (collection.patient == patient)
+			& (collection.docstatus != 2)
+			& (row.parenttype == "Sample Collection")
+			& (row.status != "Collected")
+		)
+		.limit(1)
+	)
+	return bool(query.run())
 
 
 def get_approved_observations(data):

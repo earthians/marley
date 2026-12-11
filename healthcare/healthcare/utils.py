@@ -46,8 +46,10 @@ from healthcare.healthcare.doctype.observation_template.observation_template imp
 	get_observation_template_details,
 )
 from healthcare.healthcare.rebilled_orders import (
+	bill_existing_observation,
 	move_rebilled_invoice_records,
 	move_rebilled_order_work,
+	unbill_existing_observation,
 )
 
 
@@ -1047,38 +1049,50 @@ def manage_invoice_validate(doc, method):
 		# a row that only inherited the invoice patient follows it when the patient changes
 		if not item.patient or item.patient == previous_patient:
 			item.patient = doc.patient
-	validate_service_request_owner(doc)
+	validate_reference_owner(doc)
 
 
-def validate_service_request_owner(invoice):
-	"""An invoice item bills only an order of its own patient and company."""
-	items = get_order_items(invoice)
-	orders = get_item_orders(items)
-	for item in items:
-		order = orders.get(item.reference_dn)
-		if order and (order.patient != item.patient or order.company != invoice.company):
-			frappe.throw(
-				_("Row #{0}: Service Request {1} is not an order of this patient in company {2}").format(
-					item.idx, frappe.bold(order.name), frappe.bold(invoice.company)
-				),
-				title=_("Service Request of Another Patient"),
-			)
+def validate_reference_owner(invoice):
+	"""An invoice item bills only an order or a result of its own patient and company."""
+	for doctype in ("Service Request", "Observation"):
+		items = get_reference_items(invoice, doctype)
+		records = get_item_references(doctype, items)
+		for item in items:
+			record = records.get(item.reference_dn)
+			if record and (record.patient != item.patient or record.company != invoice.company):
+				message, title = get_owner_error(doctype)
+				frappe.throw(
+					message.format(item.idx, frappe.bold(record.name), frappe.bold(invoice.company)),
+					title=title,
+				)
 
 
-def get_order_items(invoice):
+def get_owner_error(doctype):
+	if doctype == "Observation":
+		return (
+			_("Row #{0}: Observation {1} is not a result of this patient in company {2}"),
+			_("Observation of Another Patient"),
+		)
+	return (
+		_("Row #{0}: Service Request {1} is not an order of this patient in company {2}"),
+		_("Service Request of Another Patient"),
+	)
+
+
+def get_reference_items(invoice, doctype):
 	return [
 		item
 		for item in invoice.items
-		if item.get("reference_dt") == "Service Request" and item.get("reference_dn") and item.patient
+		if item.get("reference_dt") == doctype and item.get("reference_dn") and item.patient
 	]
 
 
-def get_item_orders(items):
+def get_item_references(doctype, items):
 	if not items:
 		return {}
 	names = list({item.reference_dn for item in items})
-	orders = frappe.get_all("Service Request", {"name": ["in", names]}, ["name", "patient", "company"])
-	return {order.name: order for order in orders}
+	records = frappe.get_all(doctype, {"name": ["in", names]}, ["name", "patient", "company"])
+	return {record.name: record for record in records}
 
 
 def manage_invoice_submit_cancel(doc, method):
@@ -1094,6 +1108,8 @@ def manage_invoice_submit_cancel(doc, method):
 				# TODO check
 				# if frappe.get_meta(item.reference_dt).has_field("invoiced"):
 				set_invoiced(item, method, doc.name)
+				if method == "on_cancel" and item.reference_dt == "Observation":
+					unbill_existing_observation(doc, item.reference_dn)
 
 				# update Fee validity with Sales Invoice Reference if exists
 				if item.reference_dt == "Patient Appointment":
@@ -1769,8 +1785,7 @@ def create_sample_collection_and_observation(doc):
 	templates_by_patient = {}
 	cancelled_invoices = set()
 	for item in doc.items:
-		# The invoice already bills this Observation.
-		if item.get("reference_dt") == "Observation" and item.get("reference_dn"):
+		if bills_existing_result(item):
 			continue
 		if has_service_request_orders(item):
 			cancelled_invoices |= move_rebilled_order_work(doc, item.reference_dn, item.patient)
@@ -1781,7 +1796,21 @@ def create_sample_collection_and_observation(doc):
 
 	for patient, templates in templates_by_patient.items():
 		create_patient_observations(doc, patient, templates)
+	cancelled_invoices |= bill_existing_results(doc)
 	move_rebilled_invoice_records(doc, cancelled_invoices)
+
+
+def bills_existing_result(item):
+	return item.get("reference_dt") == "Observation" and bool(item.get("reference_dn"))
+
+
+def bill_existing_results(doc):
+	"""Results the invoice bills go on its report after its new work, so the report status sees both."""
+	cancelled_invoices = set()
+	for item in doc.items:
+		if bills_existing_result(item):
+			cancelled_invoices |= bill_existing_observation(doc, item.reference_dn)
+	return cancelled_invoices
 
 
 def has_service_request_orders(item):
