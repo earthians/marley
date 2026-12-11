@@ -1,6 +1,8 @@
 # Copyright (c) 2020, earthians and Contributors
 # See license.txt
 
+import json
+
 import frappe
 from frappe.utils import getdate, nowdate, nowtime
 
@@ -11,6 +13,7 @@ from healthcare.healthcare.doctype.observation.observation import (
 from healthcare.healthcare.doctype.patient_encounter.patient_encounter import (
 	create_patient_referral,
 )
+from healthcare.healthcare.doctype.sample_collection.sample_collection import insert_observation
 from healthcare.healthcare.doctype.service_request.service_request import (
 	make_appointment,
 	make_clinical_procedure,
@@ -226,6 +229,22 @@ class TestServiceRequest(HealthcareTestSuite):
 		references = frappe.get_all("Sample Collection", collection, pluck="reference_name")
 		self.assertIn(sales_invoice.name, references)
 		self.assertNotIn(cancelled.name, references)
+
+	def test_sample_of_a_rebilled_order_is_billed_on_its_new_invoice(self):
+		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
+		rebilled_order, template = order_observation_template("_Test Observation with Sample")
+		cancelled = invoice_orders(
+			[(rebilled_order, template), order_observation_template("_Test Observation Grouped with Sample")]
+		)
+		cancelled.cancel()
+		sales_invoice = invoice_service_request("_Test Patient", rebilled_order, template, "observation")
+
+		collect_order_sample(rebilled_order.name)
+
+		invoices = frappe.get_all(
+			"Observation", {"service_request": rebilled_order.name}, pluck="sales_invoice"
+		)
+		self.assertEqual(invoices, [sales_invoice.name])
 
 	def test_rebilling_with_a_new_order_drops_the_empty_old_report(self):
 		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
@@ -469,6 +488,16 @@ def invoice_orders(orders):
 		)
 	sales_invoice.submit()
 	return sales_invoice
+
+
+def collect_order_sample(service_request):
+	"""Collect the sample of one order on its sample collection."""
+	row = frappe.db.get_value(
+		"Observation Sample Collection", {"service_request": service_request}, "*", as_dict=True
+	)
+	insert_observation(
+		selected=json.dumps([row], default=str), sample_collection=row.parent, child_name=row.name
+	)
 
 
 def order_without_encounter(patient, template):
