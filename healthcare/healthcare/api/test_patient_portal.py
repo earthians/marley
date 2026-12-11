@@ -118,6 +118,17 @@ class TestPatientPortal(HealthcareTestSuite):
 
 		self.assertEqual(encounter_cards, expected_cards)
 
+	def test_an_uncollected_billed_order_shows_the_invoice_report(self):
+		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
+		frappe.db.set_value("Patient", "_Test Patient", "dob", "2000-01-01")
+		service_request, template = order_observation_template("_Test Observation with Sample")
+		sales_invoice = invoice_service_request("_Test Patient", service_request, template, "observation")
+
+		cards = build_order_map(get_data_from_service_requests(["_Test Patient"])).values()
+		card = next(card for card in cards if card["order_name"] == service_request.order_group)
+
+		self.assertEqual(card["diagnostic_report"], get_invoice_report(sales_invoice.name))
+
 	def test_an_approved_child_of_a_draft_panel_is_not_shown_as_a_panel(self):
 		service_request, _sales_invoice = order_panel_with_an_approved_child()
 
