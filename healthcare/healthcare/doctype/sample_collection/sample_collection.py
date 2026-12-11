@@ -186,7 +186,7 @@ def build_context(selected, sample_collection, component_observations, child_nam
 		# Parsed once; reassigned per component row below, mirroring the legacy flow.
 		component_observations=component_observations,
 	)
-	if component_observations and len(component_observations) > 0:
+	if component_observations:
 		context.component_observations = json.loads(component_observations)
 	context.sample_col = frappe.db.get_value(
 		"Sample Collection",
@@ -196,16 +196,19 @@ def build_context(selected, sample_collection, component_observations, child_nam
 	)
 	if context.sample_col.docstatus != 0:
 		frappe.throw(_("Samples can only be collected on a draft Sample Collection"))
-	context.invoice_cancelled = (
-		context.sample_col.reference_doc == "Sales Invoice"
-		and frappe.db.get_value("Sales Invoice", context.sample_col.reference_name, "docstatus") == 2
-	)
-	context.child_practitioner = (
-		frappe.db.get_value("Observation Sample Collection", child_name, "practitioner")
-		if child_name
-		else None
-	)
+	child = get_collection_row(child_name)
+	context.child_practitioner = child.practitioner
+	context.child_service_request = child.service_request
 	return context
+
+
+def get_collection_row(child_name):
+	"""The practitioner and order of the collection row being collected, if any."""
+	fields = ["practitioner", "service_request"]
+	row = child_name and frappe.db.get_value(
+		"Observation Sample Collection", child_name, fields, as_dict=True
+	)
+	return row or frappe._dict()
 
 
 def collected_entries(context):
@@ -424,10 +427,11 @@ def find_parent_observation(components, template, parent_template=None):
 def invoice(context, obs):
 	if context.sample_col.reference_doc != "Sales Invoice":
 		return None
-	if context.invoice_cancelled and obs.get("service_request"):
-		# A collection stays on its cancelled invoice until every order on it is billed again.
-		return get_order_invoice(obs.get("service_request")) or context.sample_col.reference_name
-	return context.sample_col.reference_name
+	# A component picked from the sample tree has no order; its collection row has.
+	service_request = obs.get("service_request") or context.child_service_request
+	# A shared collection follows one invoice; each order's result follows the invoice billing it now.
+	order_invoice = service_request and get_order_invoice(service_request)
+	return order_invoice or context.sample_col.reference_name
 
 
 def sample_practitioner(context, obs):
