@@ -103,6 +103,24 @@ class TestInpatientRent(HealthcareTestSuite):
 		self.assertEqual(1, get_unbilled_qty(short_stay, unit_type))
 		self.assertEqual(0.25, get_unbilled_qty(long_stay, unit_type))
 
+	def test_a_transfer_checks_the_patient_out_of_the_bed_left_behind(self):
+		self.bill_rent_by_pull()
+		other_unit = "_Test HSU - OT - _TC"
+		frappe.db.set_value("Healthcare Service Unit", other_unit, "occupancy_status", "Vacant")
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			bed = record.inpatient_occupancies[0].service_unit
+			transfer_patient(record, other_unit, "2026-11-11 08:00:00")
+			self.assertEqual([1], rent_to_bill(record))
+
+		self.assertEqual(
+			(1, get_datetime("2026-11-11 08:00:00")),
+			frappe.db.get_value(
+				"Inpatient Occupancy", record.inpatient_occupancies[0].name, ["left", "check_out"]
+			),
+		)
+		self.assertEqual("Vacant", frappe.db.get_value("Healthcare Service Unit", bed, "occupancy_status"))
+
 	def test_discharge_waits_for_closed_stays_and_a_first_bill_on_the_open_bed(self):
 		self.bill_rent_by_pull()
 		with freeze_time("2026-11-12 08:00:00"):
