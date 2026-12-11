@@ -1747,6 +1747,10 @@ def create_sample_collection_and_observation(doc):
 		if meta.has_field("patient") and not item.patient:
 			item.patient = doc.patient
 
+		# The invoice already bills this Observation.
+		if item.get("reference_dt") == "Observation" and item.get("reference_dn"):
+			continue
+
 		# ignore if already created from service request
 		if item.get("reference_dt") == "Service Request" and item.get("reference_dn"):
 			if (
