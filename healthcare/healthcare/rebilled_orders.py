@@ -91,21 +91,30 @@ def move_sample_collections(invoice, cancelled_invoice, billed_orders):
 
 
 def move_report(invoice, cancelled_invoice):
-	"""The report moves when no work is left on the cancelled invoice; otherwise each has its own."""
+	"""Each invoice with work keeps its own report; an empty report of the cancelled invoice goes."""
 	# Imported here: healthcare.utils imports this module.
 	from healthcare.healthcare.utils import insert_diagnostic_report
 
 	report = get_invoice_report(cancelled_invoice)
-	if report and not get_invoice_report(invoice.name) and not has_work(cancelled_invoice):
-		frappe.db.set_value(
-			"Diagnostic Report",
-			report,
-			{"docname": invoice.name, "reference_posting_date": invoice.posting_date},
-		)
+	if report and not has_work(cancelled_invoice):
+		replace_report(invoice, report)
 	else:
 		insert_diagnostic_report(invoice, invoice.patient)
 		refresh_report_status(cancelled_invoice)
 	refresh_report_status(invoice.name)
+
+
+def replace_report(invoice, report):
+	"""The new invoice takes over the report, or keeps its own when it already has one."""
+	if get_invoice_report(invoice.name):
+		# Runs on invoice submit; the report is system-made and has no work left.
+		frappe.delete_doc("Diagnostic Report", report, ignore_permissions=True)
+		return
+	frappe.db.set_value(
+		"Diagnostic Report",
+		report,
+		{"docname": invoice.name, "reference_posting_date": invoice.posting_date},
+	)
 
 
 def get_invoice_report(invoice):
