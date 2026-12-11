@@ -13,6 +13,7 @@ from healthcare.healthcare.doctype.inpatient_occupancy.rent_invoice import (
 )
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	discharge_patient,
+	get_claim_qty,
 	get_pending_invoices,
 	patient_leave_service_unit,
 	schedule_discharge,
@@ -120,6 +121,10 @@ class TestInpatientRent(HealthcareTestSuite):
 			),
 		)
 		self.assertEqual("Vacant", frappe.db.get_value("Healthcare Service Unit", bed, "occupancy_status"))
+
+	def test_an_insurance_claim_covers_the_stay_in_half_units_rounded_up(self):
+		hours = [0, 6, 12, 30, 36, 40, 48]
+		self.assertEqual([0.5, 0.5, 0.5, 1.5, 1.5, 2, 2], [get_claim_qty(hour, 24) for hour in hours])
 
 	def test_discharge_waits_for_closed_stays_and_a_first_bill_on_the_open_bed(self):
 		self.bill_rent_by_pull()
