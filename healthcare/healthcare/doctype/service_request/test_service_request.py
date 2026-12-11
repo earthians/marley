@@ -309,7 +309,6 @@ class TestServiceRequest(HealthcareTestSuite):
 			frappe.db.get_value("Observation", observation, "healthcare_practitioner"), practitioner
 		)
 
-<<<<<<< HEAD
 	def test_make_observation_adds_each_sample_test_to_the_open_sample_collection(self):
 		first = create_observation_template("Grouped Sample", "GS1", sample_required=True)
 		second = create_observation_template("Grouped Sample", "GS2", sample_required=True)
@@ -338,7 +337,7 @@ class TestServiceRequest(HealthcareTestSuite):
 			sorted(requests),
 		)
 		self.assertEqual(frappe.db.count("Diagnostic Report", {"docname": encounter.name}), 1)
-=======
+
 	def test_make_observation_records_a_panel_ordered_without_an_encounter(self):
 		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
 		service_request = order_without_encounter("_Test Patient", "_Test Observation Grouped without Sample")
@@ -347,7 +346,6 @@ class TestServiceRequest(HealthcareTestSuite):
 
 		panel = {"service_request": service_request, "has_component": 1, "docstatus": 0}
 		self.assertTrue(frappe.db.exists("Observation", panel))
->>>>>>> 922b41b (fix(observation): let panels be created and replaced from their order)
 
 	def test_orders_without_an_encounter_get_a_report_each(self):
 		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
