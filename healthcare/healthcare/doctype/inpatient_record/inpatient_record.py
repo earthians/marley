@@ -4,7 +4,7 @@
 
 import json
 from datetime import datetime
-from math import floor
+from math import ceil
 
 import frappe
 from frappe import _
@@ -19,7 +19,6 @@ from frappe.utils import (
 	getdate,
 	now,
 	now_datetime,
-	rounded,
 	time_diff_in_hours,
 	today,
 )
@@ -43,6 +42,9 @@ from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_
 	make_insurance_coverage as generate_insurance_coverage,
 )
 from healthcare.healthcare.utils import get_default_selling_price_list, validate_nursing_tasks
+
+# Insurance approves a stay in steps of half a unit, and at least one step.
+CLAIM_QTY_STEP = 0.5
 
 ADMISSION_ORDER_FIELDS = (
 	"patient",
@@ -282,17 +284,7 @@ class InpatientRecord(Document):
 						hours_occupied = flt(
 							time_diff_in_hours(inpatient_occupancy.check_out, inpatient_occupancy.check_in), 2
 						)
-						qty = 0.5
-						if hours_occupied > 0 and service_unit_type.no_of_hours:
-							actual_qty = hours_occupied / service_unit_type.no_of_hours
-							floored_qty = floor(actual_qty)
-							decimal_part = actual_qty - floored_qty
-							if decimal_part > 0.5:
-								qty = rounded(floored_qty + 1, 1)
-							elif decimal_part < 0.5 and decimal_part > 0:
-								qty = rounded(floored_qty + 0.5, 1)
-							if qty <= 0:
-								qty = 0.5
+						qty = get_claim_qty(hours_occupied, service_unit_type.no_of_hours)
 						coverage = self.make_insurance_coverage(service_unit_type.name, qty)
 						if coverage and coverage.get("coverage"):
 							frappe.db.set_value(
@@ -315,6 +307,15 @@ class InpatientRecord(Document):
 			template_dn=service_unit_type,
 			qty=qty,
 		)
+
+
+def get_claim_qty(hours: float, hours_per_unit: int) -> float:
+	"""The stay in half units, rounded up, and at least half a unit. The precision keeps a
+	float error from adding half a unit."""
+	if not hours_per_unit:
+		return CLAIM_QTY_STEP
+	steps = ceil(flt(hours / hours_per_unit / CLAIM_QTY_STEP, 3))
+	return max(steps * CLAIM_QTY_STEP, CLAIM_QTY_STEP)
 
 
 @frappe.whitelist()
