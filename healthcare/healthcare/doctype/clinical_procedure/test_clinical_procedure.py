@@ -30,7 +30,9 @@ class TestClinicalProcedure(HealthcareTestSuite):
 		self.assertEqual(frappe.db.get_value("Item", procedure_template.item, "disabled"), 1)
 		self.assertEqual(
 			frappe.db.get_value(
-				"Item Price", {"item_code": procedure_template.item, "valid_from": nowdate()}, "price_list_rate"
+				"Item Price",
+				{"item_code": procedure_template.item, "valid_from": nowdate()},
+				"price_list_rate",
 			),
 			procedure_template.rate,
 		)
