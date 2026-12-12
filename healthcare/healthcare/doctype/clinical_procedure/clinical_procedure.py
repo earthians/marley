@@ -18,6 +18,7 @@ from frappe.utils import (
 from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 from erpnext.stock.stock_ledger import get_previous_sle
 
+from healthcare.controllers.service_request_controller import validate_order_not_stopped
 from healthcare.healthcare.doctype.clinical_procedure.procedure_safety_check import build_response
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
 from healthcare.healthcare.doctype.lab_test.lab_test import create_sample_doc
@@ -30,6 +31,7 @@ from healthcare.healthcare.utils import validate_nursing_tasks
 
 class ClinicalProcedure(Document):
 	def validate(self):
+		validate_order_not_stopped(self)
 		self.set_status()
 		self.clear_unstarted_safety_check()
 		self.set_title()

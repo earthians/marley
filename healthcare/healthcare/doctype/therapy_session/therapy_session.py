@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt, get_link_to_form, get_time, getdate
 
+from healthcare.controllers.service_request_controller import validate_order_not_stopped
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import (
 	get_income_account,
 	get_receivable_account,
@@ -23,6 +24,7 @@ from healthcare.healthcare.utils import validate_nursing_tasks
 
 class TherapySession(Document):
 	def validate(self):
+		validate_order_not_stopped(self)
 		if self.patient and self.therapy_plan:
 			plan_patient = frappe.db.get_value("Therapy Plan", self.therapy_plan, "patient")
 			if self.patient != plan_patient:
