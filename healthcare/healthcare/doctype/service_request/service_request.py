@@ -132,10 +132,11 @@ class ServiceRequest(ServiceRequestController):
 			)
 
 	def get_started_work(self):
-		"""The kind of record that already does this order's work, if any."""
-		service_doctype = SERVICE_DOCTYPES.get(self.template_dt)
-		if service_doctype and self.has_linked(service_doctype, docstatus=["!=", 2]):
-			return service_doctype
+		"""The kind of record that already does this order's work, if any.
+		Checks every work type, as a draft order's template can change after work is linked."""
+		for service_doctype in SERVICE_DOCTYPES.values():
+			if self.has_linked(service_doctype, docstatus=["!=", 2]):
+				return service_doctype
 		if self.has_linked(
 			"Observation Sample Collection", parenttype="Sample Collection", docstatus=["!=", 2]
 		):
