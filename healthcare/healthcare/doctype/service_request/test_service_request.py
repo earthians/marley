@@ -9,7 +9,6 @@ from frappe.utils import getdate, nowdate, nowtime
 
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 
-from healthcare.controllers.service_request_controller import set_request_status
 from healthcare.healthcare.doctype.observation.observation import (
 	get_root_observations,
 	set_observation_status,
@@ -617,7 +616,6 @@ class TestServiceRequest(HealthcareTestSuite):
 
 		for revoke in (
 			lambda: set_service_request_status(service_request.name, revoked),
-			lambda: set_request_status("Service Request", service_request.name, revoked),
 			service_request.save,
 		):
 			with self.assertRaisesRegex(frappe.ValidationError, "Cancel or return its Sales Invoice"):

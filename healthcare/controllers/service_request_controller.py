@@ -118,6 +118,7 @@ def validate_order_open(service_request, work_doctype):
 def set_request_status(doctype: str, request: str, status: str) -> None:
 	if doctype not in REQUEST_DOCTYPES:
 		frappe.throw(_("Cannot set the status of {0}").format(_(doctype)), frappe.PermissionError)
-	frappe.has_permission(doctype, "write", request, throw=True)
-	frappe.get_doc(doctype, request).validate_new_status(status)
-	frappe.db.set_value(doctype, request, "status", status)
+	request_doc = frappe.get_doc(doctype, request)
+	request_doc.check_permission("write")
+	request_doc.validate_new_status(status)
+	request_doc.db_set("status", status)
