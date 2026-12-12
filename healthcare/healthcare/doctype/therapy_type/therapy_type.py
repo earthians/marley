@@ -49,7 +49,7 @@ class TherapyType(Document):
 				item_doc.item_name = self.item_name
 				item_doc.item_group = self.item_group
 				item_doc.description = self.description
-				item_doc.disabled = 0
+				item_doc.disabled = cint(self.disabled)
 				item_doc.ignore_mandatory = True
 				item_doc.save(ignore_permissions=True)
 
