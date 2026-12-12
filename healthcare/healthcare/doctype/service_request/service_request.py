@@ -36,10 +36,13 @@ SERVICE_DOCTYPES = {
 	"Observation Template": "Observation",
 }
 
+STOPPED_STATUSES = ("revoked-Request Status", "entered-in-error-Request Status")
+
 
 class ServiceRequest(ServiceRequestController):
 	def validate(self):
 		super().validate()
+		self.validate_status_change()
 		if self.template_dt and self.template_dn and not self.codification_table:
 			template_doc = frappe.get_doc(self.template_dt, self.template_dn)
 			for mcode in template_doc.codification_table:
@@ -87,6 +90,54 @@ class ServiceRequest(ServiceRequestController):
 					"coverage_status": coverage.get("coverage_status"),
 				}
 			)
+
+	def before_update_after_submit(self):
+		self.validate_status_change()
+
+	def validate_status_change(self):
+		if self.has_value_changed("status"):
+			self.validate_new_status(self.status)
+
+	def before_cancel(self):
+		super().before_cancel()
+		self.validate_not_started()
+
+	def validate_new_status(self, status):
+		if status in STOPPED_STATUSES:
+			self.validate_not_started()
+
+	def validate_not_started(self):
+		"""An order that is billed or has work done can't be stopped."""
+		if self.billing_status in ("Partly Invoiced", "Invoiced"):
+			frappe.throw(
+				_("Service Request {0} is billed. Cancel or return its Sales Invoice first.").format(
+					frappe.bold(self.name)
+				),
+				title=_("Order Billed"),
+			)
+		started_work = self.get_started_work()
+		if started_work:
+			frappe.throw(
+				_("Service Request {0} has a linked {1}. Cancel or delete it first.").format(
+					frappe.bold(self.name), _(started_work)
+				),
+				title=_("Order Started"),
+			)
+
+	def get_started_work(self):
+		"""The kind of record that already does this order's work, if any."""
+		service_doctype = SERVICE_DOCTYPES.get(self.template_dt)
+		if service_doctype and self.has_linked(service_doctype, docstatus=["!=", 2]):
+			return service_doctype
+		if self.has_linked(
+			"Observation Sample Collection", parenttype="Sample Collection", docstatus=["!=", 2]
+		):
+			return "Sample Collection"
+		if self.has_linked("Patient Appointment", status=["not in", ["Cancelled", "No Show"]]):
+			return "Patient Appointment"
+
+	def has_linked(self, doctype, **filters):
+		return frappe.db.exists(doctype, {"service_request": self.name, **filters})
 
 	def on_cancel(self):
 		if self.insurance_coverage:
@@ -138,6 +189,7 @@ class ServiceRequest(ServiceRequestController):
 @frappe.whitelist()
 def set_service_request_status(service_request: str, status: str) -> None:
 	frappe.has_permission("Service Request", "write", service_request, throw=True)
+	frappe.get_doc("Service Request", service_request).validate_new_status(status)
 	update_service_request_status(service_request, status)
 
 

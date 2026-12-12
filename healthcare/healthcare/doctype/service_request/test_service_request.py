@@ -4,24 +4,29 @@
 import json
 
 import frappe
+from frappe.tests.classes.context_managers import freeze_time
 from frappe.utils import getdate, nowdate, nowtime
 
 from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
 
+from healthcare.controllers.service_request_controller import set_request_status
 from healthcare.healthcare.doctype.observation.observation import (
 	get_root_observations,
 	set_observation_status,
 )
 from healthcare.healthcare.doctype.observation.test_observation import bill_observation
+from healthcare.healthcare.doctype.patient_appointment.test_patient_appointment import create_appointment
 from healthcare.healthcare.doctype.patient_encounter.patient_encounter import (
 	create_patient_referral,
 )
 from healthcare.healthcare.doctype.sample_collection.sample_collection import insert_observation
 from healthcare.healthcare.doctype.service_request.service_request import (
+	STOPPED_STATUSES,
 	make_appointment,
 	make_clinical_procedure,
 	make_observation,
 	set_service_request_status,
+	update_service_request_status,
 )
 from healthcare.tests.factories.billing import invoice_service_request
 from healthcare.tests.factories.encounters import (
@@ -564,9 +569,76 @@ class TestServiceRequest(HealthcareTestSuite):
 			"Diagnostic Report", {"ref_doctype": "Service Request", "docname": service_request}
 		)
 
-		set_service_request_status(service_request, "revoked-Request Status")
+		# Revoking a started order is blocked now; orders revoked before that still exist.
+		update_service_request_status(service_request, "revoked-Request Status")
 
 		self.assertEqual(get_root_observations(report), [])
+
+	def test_a_billed_order_cannot_be_revoked_by_any_status_path(self):
+		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 0)
+		service_request, template = order_observation_template()
+		invoice_service_request("_Test Patient", service_request, template, "observation")
+		revoked = "revoked-Request Status"
+		service_request.reload().status = revoked
+
+		for revoke in (
+			lambda: set_service_request_status(service_request.name, revoked),
+			lambda: set_request_status("Service Request", service_request.name, revoked),
+			service_request.save,
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "Cancel or return its Sales Invoice"):
+				revoke()
+
+	def test_an_order_with_a_draft_observation_can_be_stopped_only_once_it_is_deleted(self):
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		service_request, _template = order_observation_template()
+		make_observation(service_request.name)
+
+		for status in STOPPED_STATUSES:
+			with self.assertRaisesRegex(frappe.ValidationError, "Cancel or delete it first"):
+				set_service_request_status(service_request.name, status)
+		with self.assertRaisesRegex(frappe.ValidationError, "Cancel or delete it first"):
+			service_request.reload().cancel()
+
+		for observation in frappe.get_all(
+			"Observation", {"service_request": service_request.name}, pluck="name"
+		):
+			frappe.delete_doc("Observation", observation)
+		service_request.reload().cancel()
+		self.assertEqual(service_request.docstatus, 2)
+
+	def test_a_draft_order_with_an_observation_cannot_be_saved_as_revoked(self):
+		service_request = order_without_encounter("_Test Patient", "_Test Observation without Sample")
+		create_observation("_Test Patient", service_request, "_Test Observation without Sample")
+		service_request = frappe.get_doc("Service Request", service_request)
+		service_request.status = "revoked-Request Status"
+
+		with self.assertRaisesRegex(frappe.ValidationError, "linked Observation"):
+			service_request.save()
+
+	def test_an_order_waiting_for_its_sample_cannot_be_revoked(self):
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		service_request, _template = order_observation_template("_Test Observation with Sample")
+		make_observation(service_request.name)
+		self.assertFalse(frappe.db.exists("Observation", {"service_request": service_request.name}))
+
+		with self.assertRaisesRegex(frappe.ValidationError, "linked Sample Collection"):
+			set_service_request_status(service_request.name, "revoked-Request Status")
+
+	def test_an_order_with_an_appointment_can_be_revoked_only_once_it_is_cancelled(self):
+		service_request, _template = order_observation_template()
+		with freeze_time("2026-01-05 10:00:00"):
+			appointment = create_appointment("_Test Patient", "_Test Healthcare Practitioner 2", save=0)
+			appointment.service_request = service_request.name
+			appointment.insert(ignore_permissions=True, ignore_links=True)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "linked Patient Appointment"):
+			set_service_request_status(service_request.name, "revoked-Request Status")
+
+		appointment.db_set("status", "Cancelled")
+		set_service_request_status(service_request.name, "revoked-Request Status")
+		status = frappe.db.get_value("Service Request", service_request.name, "status")
+		self.assertEqual(status, "revoked-Request Status")
 
 	def test_cancelling_a_shared_collection_removes_every_order_report(self):
 		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)

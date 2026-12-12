@@ -46,6 +46,9 @@ class ServiceRequestController(Document):
 			if self.status == "active-Medication Request Status":
 				self.db_set("status", "cancelled-Medication Request Status")
 
+	def validate_new_status(self, status):
+		"""A request type overrides this to refuse a status."""
+
 	def set_patient_age(self):
 		patient = frappe.get_doc("Patient", self.patient)
 		self.patient_age_data = patient.get_age()
@@ -97,4 +100,5 @@ def set_request_status(doctype: str, request: str, status: str) -> None:
 	if doctype not in REQUEST_DOCTYPES:
 		frappe.throw(_("Cannot set the status of {0}").format(_(doctype)), frappe.PermissionError)
 	frappe.has_permission(doctype, "write", request, throw=True)
+	frappe.get_doc(doctype, request).validate_new_status(status)
 	frappe.db.set_value(doctype, request, "status", status)
