@@ -6,7 +6,7 @@ import json
 import frappe
 from frappe.utils import getdate, nowdate, nowtime
 
-from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
+from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 
 from healthcare.healthcare.doctype.observation.observation import (
 	get_root_observations,
