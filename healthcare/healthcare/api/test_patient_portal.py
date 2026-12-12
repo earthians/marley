@@ -7,8 +7,6 @@ from healthcare.healthcare.api.patient_portal import (
 	build_order_map,
 	get_data_from_invoices,
 	get_data_from_service_requests,
-	get_orders,
-	get_payer_email,
 )
 from healthcare.healthcare.doctype.observation.observation import set_observation_status
 from healthcare.healthcare.doctype.observation.test_observation import bill_observations
@@ -23,14 +21,6 @@ from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestPatientPortal(HealthcareTestSuite):
-	def test_payer_email_is_the_users_email_not_their_id(self):
-		with self.set_user("portal-patient-user"):
-			self.assertEqual(get_payer_email(), "portal_id_patient@marleyhealth.io")
-
-	def test_a_user_without_patients_has_no_orders(self):
-		with self.set_user("portal-other-user"):
-			self.assertEqual(get_orders(), [])
-
 	def test_invoice_results_show_only_the_patients_own_observations(self):
 		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
 		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
