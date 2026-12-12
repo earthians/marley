@@ -351,6 +351,43 @@ class TestInpatientRent(HealthcareTestSuite):
 			"Discharge Scheduled", frappe.db.get_value("Inpatient Record", record.name, "status")
 		)
 
+	def test_editing_closed_stays_keeps_the_current_admission(self):
+		self.bill_rent_by_pull()
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		patient = "_Test Bed Rent Patient"
+		discharge_order = frappe.as_json({"patient": patient})
+
+		with freeze_time("2026-11-11 08:00:00"):
+			cancelled = create_inpatient(patient)
+			cancelled.expected_length_of_stay = 0
+			cancelled.insert()
+			set_ip_order_cancelled(cancelled.name, "Admission cancelled")
+
+			discharged = admit_at("2026-11-10 08:00:00")
+			schedule_discharge(discharge_order)
+			discharged.reload().discharge()
+
+		with freeze_time("2026-11-12 08:00:00"):
+			current = admit_at("2026-11-12 07:00:00")
+			schedule_discharge(discharge_order)
+
+			for record, status in ((discharged, "Discharged"), (cancelled, "Cancelled")):
+				with self.subTest(status=status):
+					record.reload()
+					record.discharge_note = "Updated note"
+					record.save()
+					record.reload()
+					self.assertEqual((status, "Updated note"), (record.status, record.discharge_note))
+					self.assertEqual(
+						(current.name, "Discharge Scheduled"),
+						frappe.db.get_value("Patient", patient, ["inpatient_record", "inpatient_status"]),
+					)
+
+					record.status = "Admission Scheduled"
+					with self.assertRaisesRegex(frappe.ValidationError, current.name):
+						record.save()
+					self.assertEqual(status, record.reload().status)
+
 	def test_the_open_stay_is_named_only_to_a_user_who_can_read_it(self):
 		with freeze_time("2026-11-12 08:00:00"):
 			record = admit_at("2026-11-12 07:00:00")
