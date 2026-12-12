@@ -14,6 +14,7 @@ from healthcare.controllers.service_request_controller import (
 	CLOSED_APPOINTMENT_STATUSES,
 	STOPPED_STATUSES,
 	ServiceRequestController,
+	set_request_status,
 	validate_order_open,
 )
 from healthcare.healthcare.doctype.observation.observation import (
@@ -111,13 +112,7 @@ class ServiceRequest(ServiceRequestController):
 
 	def validate_not_started(self):
 		"""An order that is billed or has work done can't be stopped."""
-		if self.billing_status in ("Partly Invoiced", "Invoiced"):
-			frappe.throw(
-				_("Service Request {0} is billed. Cancel or return its Sales Invoice first.").format(
-					frappe.bold(self.name)
-				),
-				title=_("Order Billed"),
-			)
+		self.validate_not_billed()
 		started_work = self.get_started_work()
 		if started_work:
 			frappe.throw(
@@ -125,6 +120,15 @@ class ServiceRequest(ServiceRequestController):
 					frappe.bold(self.name), _(started_work)
 				),
 				title=_("Order Started"),
+			)
+
+	def validate_not_billed(self):
+		if self.billing_status in ("Partly Invoiced", "Invoiced"):
+			frappe.throw(
+				_("Service Request {0} is billed. Cancel or return its Sales Invoice first.").format(
+					frappe.bold(self.name)
+				),
+				title=_("Order Billed"),
 			)
 
 	def get_started_work(self):
@@ -191,9 +195,7 @@ class ServiceRequest(ServiceRequestController):
 
 @frappe.whitelist()
 def set_service_request_status(service_request: str, status: str) -> None:
-	frappe.has_permission("Service Request", "write", service_request, throw=True)
-	frappe.get_doc("Service Request", service_request).validate_new_status(status)
-	update_service_request_status(service_request, status)
+	set_request_status("Service Request", service_request, status)
 
 
 def update_service_request_status(service_request: str, status: str) -> None:
