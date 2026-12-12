@@ -618,6 +618,17 @@ class TestServiceRequest(HealthcareTestSuite):
 		with self.assertRaisesRegex(frappe.ValidationError, "linked Observation"):
 			service_request.save()
 
+	def test_an_order_whose_template_changed_after_its_observation_cannot_be_revoked(self):
+		service_request = order_without_encounter("_Test Patient", "_Test Observation without Sample")
+		create_observation("_Test Patient", service_request, "_Test Observation without Sample")
+		service_request = frappe.get_doc("Service Request", service_request)
+		service_request.template_dt = "Lab Test Template"
+		service_request.template_dn = "_Test Lab Test - without Sample"
+		service_request.save()
+
+		with self.assertRaisesRegex(frappe.ValidationError, "linked Observation"):
+			set_service_request_status(service_request.name, "revoked-Request Status")
+
 	def test_an_order_waiting_for_its_sample_cannot_be_revoked(self):
 		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
 		service_request, _template = order_observation_template("_Test Observation with Sample")
