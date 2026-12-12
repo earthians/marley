@@ -10,7 +10,12 @@ from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import now_datetime
 
-from healthcare.controllers.service_request_controller import ServiceRequestController
+from healthcare.controllers.service_request_controller import (
+	CLOSED_APPOINTMENT_STATUSES,
+	STOPPED_STATUSES,
+	ServiceRequestController,
+	validate_order_open,
+)
 from healthcare.healthcare.doctype.observation.observation import (
 	get_order_reference,
 	get_order_report,
@@ -35,8 +40,6 @@ SERVICE_DOCTYPES = {
 	"Therapy Type": "Therapy Session",
 	"Observation Template": "Observation",
 }
-
-STOPPED_STATUSES = ("revoked-Request Status", "entered-in-error-Request Status")
 
 
 class ServiceRequest(ServiceRequestController):
@@ -133,7 +136,7 @@ class ServiceRequest(ServiceRequestController):
 			"Observation Sample Collection", parenttype="Sample Collection", docstatus=["!=", 2]
 		):
 			return "Sample Collection"
-		if self.has_linked("Patient Appointment", status=["not in", ["Cancelled", "No Show"]]):
+		if self.has_linked("Patient Appointment", status=["not in", CLOSED_APPOINTMENT_STATUSES]):
 			return "Patient Appointment"
 
 	def has_linked(self, doctype, **filters):
@@ -303,6 +306,7 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 
 	service_request = frappe.get_cached_doc("Service Request", service_request)
 	lock_report_order(*get_order_reference(service_request))
+	validate_order_open(service_request.name, "Observation")
 
 	if (
 		frappe.db.get_single_value("Healthcare Settings", "process_service_request_only_if_paid")

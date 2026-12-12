@@ -15,6 +15,10 @@ from healthcare.healthcare.doctype.observation.observation import (
 	set_observation_status,
 )
 from healthcare.healthcare.doctype.observation.test_observation import bill_observation
+from healthcare.healthcare.doctype.patient_appointment.patient_appointment import (
+	check_in_appointment,
+	update_status,
+)
 from healthcare.healthcare.doctype.patient_appointment.test_patient_appointment import create_appointment
 from healthcare.healthcare.doctype.patient_encounter.patient_encounter import (
 	create_patient_referral,
@@ -625,8 +629,9 @@ class TestServiceRequest(HealthcareTestSuite):
 		with self.assertRaisesRegex(frappe.ValidationError, "linked Sample Collection"):
 			set_service_request_status(service_request.name, "revoked-Request Status")
 
-	def test_an_order_with_an_appointment_can_be_revoked_only_once_it_is_cancelled(self):
-		service_request, _template = order_observation_template()
+	def test_an_order_is_revoked_once_its_appointment_is_a_no_show_and_then_refuses_work(self):
+		frappe.db.set_single_value("Healthcare Settings", "process_service_request_only_if_paid", 0)
+		service_request, template = order_observation_template()
 		with freeze_time("2026-01-05 10:00:00"):
 			appointment = create_appointment("_Test Patient", "_Test Healthcare Practitioner 2", save=0)
 			appointment.service_request = service_request.name
@@ -635,8 +640,21 @@ class TestServiceRequest(HealthcareTestSuite):
 		with self.assertRaisesRegex(frappe.ValidationError, "linked Patient Appointment"):
 			set_service_request_status(service_request.name, "revoked-Request Status")
 
-		appointment.db_set("status", "Cancelled")
+		appointment.db_set("status", "No Show")
 		set_service_request_status(service_request.name, "revoked-Request Status")
+		status = frappe.db.get_value("Service Request", service_request.name, "status")
+		self.assertEqual(status, "revoked-Request Status")
+
+		with self.assertRaisesRegex(frappe.ValidationError, "No new Observation can be added"):
+			make_observation(service_request.name)
+		with self.assertRaisesRegex(frappe.ValidationError, "No new Observation can be added"):
+			create_observation("_Test Patient", service_request.name, template.name)
+		with self.assertRaisesRegex(frappe.ValidationError, "No new Patient Appointment can be added"):
+			check_in_appointment(appointment.name)
+		with self.assertRaisesRegex(frappe.ValidationError, "No new Patient Appointment can be added"):
+			update_status(appointment.name, "Open")
+
+		update_status(appointment.name, "Cancelled")
 		status = frappe.db.get_value("Service Request", service_request.name, "status")
 		self.assertEqual(status, "revoked-Request Status")
 

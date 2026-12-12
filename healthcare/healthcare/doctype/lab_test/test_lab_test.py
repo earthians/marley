@@ -10,6 +10,7 @@ from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings impor
 	get_receivable_account,
 )
 from healthcare.healthcare.doctype.lab_test.lab_test import create_multiple
+from healthcare.healthcare.doctype.service_request.service_request import set_service_request_status
 from healthcare.tests.factories.billing import invoice_items
 from healthcare.tests.factories.encounters import create_encounter_with_lab_tests, create_lab_test
 from healthcare.tests.utils import HealthcareTestSuite
@@ -83,6 +84,18 @@ class TestLabTest(HealthcareTestSuite):
 
 		lab_test = frappe.db.get_value("Sales Invoice Item", sales_invoice.items[0].name, "reference_dn")
 		self.assertEqual(frappe.db.get_value("Lab Test", lab_test, "patient"), "_Test Patient 1")
+
+	def test_lab_tests_from_an_encounter_skip_its_revoked_order(self):
+		patient_encounter = create_encounter_with_lab_tests()
+		revoked, active = frappe.get_all(
+			"Service Request", {"order_group": patient_encounter.name}, pluck="name", order_by="name"
+		)
+		set_service_request_status(revoked, "revoked-Request Status")
+
+		create_multiple("Patient Encounter", patient_encounter.name)
+
+		self.assertFalse(frappe.db.exists("Lab Test", {"service_request": revoked}))
+		self.assertTrue(frappe.db.exists("Lab Test", {"service_request": active}))
 
 	def test_create_lab_tests_from_patient_encounter(self):
 		patient_encounter = create_encounter_with_lab_tests()
