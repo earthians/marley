@@ -49,3 +49,5 @@ healthcare.patches.v16_0.land_healthcare_users_on_healthcare
 healthcare.patches.v16_0.create_procedure_safety_questions
 healthcare.patches.v16_0.set_billed_qty_on_inpatient_occupancy
 healthcare.patches.v16_0.set_used_up_fee_validity_completed
+healthcare.patches.v16_0.add_patient_to_sales_invoice_item
+healthcare.patches.v16_0.set_invoiced_on_billed_walk_in_results

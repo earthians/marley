@@ -4,12 +4,14 @@ from datetime import datetime
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.query_builder import Order
+from frappe.query_builder import Case, Order
+from frappe.query_builder.functions import Coalesce, IfNull, Max
 from frappe.utils import get_datetime, get_email_address, get_time, getdate
 
 import erpnext
 
 from healthcare.healthcare.doctype.observation.observation import get_observation_reference
+from healthcare.healthcare.rebilled_orders import get_order_invoice, get_order_invoice_query
 from healthcare.healthcare.utils import get_appointment_billing_item_and_rate
 
 
@@ -256,6 +258,8 @@ def get_patients_with_relations():
 @frappe.whitelist()
 def get_orders():
 	patients = get_patients_with_relations()
+	if not patients:
+		return []
 
 	# Get all tests via service requests for the patients
 	tests_via_service_requests = get_data_from_service_requests(patients)
@@ -275,49 +279,57 @@ def get_orders():
 
 def build_order_map(orders, from_invoice=False):
 	orders_map = {}
+	ages = get_patient_ages({row.patient for row in orders})
 	for row in orders:
-		patient_doc = frappe.get_doc("Patient", row.patient)
-		row["days"] = patient_doc.calculate_age().get("age_in_days") or 0
-		key = (row.order_name, row.order_date)
-		if key not in orders_map:
-			billing_status = (
-				"Paid"
-				if row.billing_status in ["Invoiced", "Paid"]
-				else "Partly Paid"
-				if row.billing_status in ["Partly Invoiced", "Partly Paid"]
-				else "Unpaid"
-			)
-
-			orders_map[key] = {
-				"order_name": row.order_name,
-				"patient": row.patient,
-				"patient_name": row.patient_name,
-				"ref_practitioner": row.ref_practitioner_name,
-				"order_date": row.order_date,
-				"diagnostic_report": row.diagnostic_report,
-				"diagnostic_report_status": row.diagnostic_report_status,
-				"billing_status": billing_status,
-				"collection_point": row.collection_point,
-				"invoice": [],
-				"patient_image": row.patient_image,
-				"tests": [],
-			}
-
-		invoice = None
-		if row.billing_status in ["Invoiced", "Partly Invoiced", "Paid", "Partly Paid"]:
-			if from_invoice:
-				invoice = row.order_name
-			else:
-				invoice = frappe.db.get_value(
-					"Sales Invoice Item", {"reference_dn": row.service_request, "docstatus": 1}, "parent"
-				)
-
-		if invoice and invoice not in orders_map[key]["invoice"]:
-			orders_map[key]["invoice"].append(invoice)
-
-		orders_map[key]["tests"].append(build_template_dict(row))
-
+		row["days"] = ages[row.patient]
+		# Orders of one encounter billed on separate invoices have separate reports, so separate cards.
+		key = (row.order_name, row.order_date, row.patient, row.diagnostic_report)
+		card = orders_map.setdefault(key, build_order_card(row))
+		invoice = get_row_invoice(row, from_invoice)
+		if invoice and invoice not in card["invoice"]:
+			card["invoice"].append(invoice)
+		card["tests"].append(build_template_dict(row))
 	return orders_map
+
+
+def get_patient_ages(patients):
+	"""Age in days of each patient, for the reference ranges."""
+	ages = {}
+	for patient in patients:
+		age = frappe.get_doc("Patient", patient).calculate_age()
+		ages[patient] = age.get("age_in_days") or 0
+	return ages
+
+
+def build_order_card(row):
+	return {
+		"order_name": row.order_name,
+		"patient": row.patient,
+		"patient_name": row.patient_name,
+		"ref_practitioner": row.ref_practitioner_name,
+		"order_date": row.order_date,
+		"diagnostic_report": row.diagnostic_report,
+		"diagnostic_report_status": row.diagnostic_report_status,
+		"billing_status": get_card_billing_status(row.billing_status),
+		"collection_point": row.collection_point,
+		"invoice": [],
+		"patient_image": row.patient_image,
+		"tests": [],
+	}
+
+
+def get_card_billing_status(billing_status):
+	if billing_status in ["Invoiced", "Paid"]:
+		return "Paid"
+	if billing_status in ["Partly Invoiced", "Partly Paid"]:
+		return "Partly Paid"
+	return "Unpaid"
+
+
+def get_row_invoice(row, from_invoice):
+	if get_card_billing_status(row.billing_status) == "Unpaid":
+		return None
+	return row.order_name if from_invoice else get_order_invoice(row.service_request)
 
 
 def build_template_dict(row):
@@ -441,13 +453,24 @@ def get_data_from_service_requests(patients):
 	sample_collection = frappe.qb.DocType("Sample Collection")
 	sample_collection_item = frappe.qb.DocType("Observation Sample Collection")
 	diagnostic_report = frappe.qb.DocType("Diagnostic Report")
+	invoice_report = frappe.qb.DocType("Diagnostic Report").as_("invoice_report")
 	patient = frappe.qb.DocType("Patient")
+	# Mirrors get_root_observations: work billed on an invoice is on that invoice's report,
+	# also while its root waits for approval, or for its sample before it has a root.
+	root_invoice = Coalesce(get_order_root_invoice(service_request), get_order_invoice_query(service_request))
+	billed = invoice_report.name.notnull()
+	# Mirrors get_order_reference: an order without an encounter reports on itself.
+	grouped = IfNull(service_request.order_group, "") != ""
+	report_doctype = Case().when(grouped, service_request.source_doc).else_("Service Request")
+	order_name = Case().when(grouped, service_request.order_group).else_(service_request.name)
 
 	rows = (
 		frappe.qb.from_(service_request)
 		.left_join(observation)
 		.on(
 			(service_request.name == observation.service_request)
+			# A sampled child carries its panel's order too; get_child_observations lists it under the panel.
+			& (IfNull(observation.parent_observation, "") == "")
 			& (observation.docstatus == 1)
 			& (observation.status == "Approved")
 		)
@@ -458,12 +481,18 @@ def get_data_from_service_requests(patients):
 		.left_join(sample_collection)
 		.on(sample_collection_item.parent == sample_collection.name)
 		.left_join(diagnostic_report)
-		.on(service_request.order_group == diagnostic_report.docname)
+		.on((diagnostic_report.ref_doctype == report_doctype) & (diagnostic_report.docname == order_name))
+		.left_join(invoice_report)
+		.on(
+			(invoice_report.ref_doctype == "Sales Invoice")
+			& (invoice_report.docname == root_invoice)
+			& (invoice_report.patient == service_request.patient)
+		)
 		.left_join(patient)
 		.on(service_request.patient == patient.name)
 		.select(
 			service_request.name.as_("service_request"),
-			service_request.order_group.as_("order_name"),
+			order_name.as_("order_name"),
 			service_request.patient,
 			service_request.patient_name,
 			service_request.practitioner.as_("ref_practitioner"),
@@ -493,8 +522,11 @@ def get_data_from_service_requests(patients):
 			sample_collection.collection_point,
 		)
 		.select(
-			diagnostic_report.name.as_("diagnostic_report"),
-			diagnostic_report.status.as_("diagnostic_report_status"),
+			Case().when(billed, invoice_report.name).else_(diagnostic_report.name).as_("diagnostic_report"),
+			Case()
+			.when(billed, invoice_report.status)
+			.else_(diagnostic_report.status)
+			.as_("diagnostic_report_status"),
 		)
 		.select(
 			patient.sex.as_("gender"),
@@ -510,26 +542,56 @@ def get_data_from_service_requests(patients):
 	return rows.run(as_dict=True)
 
 
+def get_order_root_invoice(service_request):
+	"""The invoice billing the order's root observation, approved or not."""
+	root = frappe.qb.DocType("Observation").as_("order_root")
+	return (
+		frappe.qb.from_(root)
+		.select(Max(root.sales_invoice))
+		.where(
+			(root.service_request == service_request.name)
+			& (IfNull(root.parent_observation, "") == "")
+			& (root.docstatus != 2)
+		)
+	)
+
+
 def get_data_from_invoices(patients):
 	diagnostic_report = frappe.qb.DocType("Diagnostic Report")
 	si_item = frappe.qb.DocType("Sales Invoice Item")
 	si = frappe.qb.DocType("Sales Invoice")
 	observation = frappe.qb.DocType("Observation")
+	billed_result = frappe.qb.DocType("Observation").as_("billed_result")
 	observation_template = frappe.qb.DocType("Observation Template")
 	sample_collection = frappe.qb.DocType("Sample Collection")
 	sample_collection_item = frappe.qb.DocType("Observation Sample Collection")
 	patient = frappe.qb.DocType("Patient")
+	bills_new_work = billed_result.name.isnull()
 
 	rows = (
 		frappe.qb.from_(diagnostic_report)
 		.left_join(si_item)
-		.on((diagnostic_report.docname == si_item.parent) & (si_item.reference_dn.isnull()))
+		.on(
+			(diagnostic_report.docname == si_item.parent)
+			# Rows that bill no order: new work, or an existing result.
+			& (si_item.reference_dn.isnull() | (si_item.reference_dt == "Observation"))
+			& (si_item.patient == diagnostic_report.patient)
+		)
 		.left_join(si)
 		.on(si.name == si_item.parent)
+		.left_join(billed_result)
+		.on((si_item.reference_dt == "Observation") & (billed_result.name == si_item.reference_dn))
 		.left_join(observation_template)
-		.on(si_item.item_code == observation_template.item)
+		.on(
+			# An existing result names its template; new work is found by the item it bills.
+			(bills_new_work & (si_item.item_code == observation_template.item))
+			| (billed_result.observation_template == observation_template.name)
+		)
 		.left_join(sample_collection)
-		.on(diagnostic_report.docname == sample_collection.reference_name)
+		.on(
+			(diagnostic_report.docname == sample_collection.reference_name)
+			& (sample_collection.patient == diagnostic_report.patient)
+		)
 		.left_join(sample_collection_item)
 		.on(
 			(sample_collection.name == sample_collection_item.parent)
@@ -541,9 +603,15 @@ def get_data_from_invoices(patients):
 				(diagnostic_report.docname == observation.sales_invoice)
 				| (sample_collection.name == observation.reference_docname)
 			)
+			& (observation.patient == diagnostic_report.patient)
 			& (observation.docstatus == 1)
 			& (observation.status == "Approved")
 			& (observation_template.name == observation.observation_template)
+			# New work is the result made for this invoice row; an existing result is the one it names.
+			& (
+				(bills_new_work & (observation.sales_invoice_item == si_item.name))
+				| (observation.name == billed_result.name)
+			)
 		)
 		.left_join(patient)
 		.on(diagnostic_report.patient == patient.name)
