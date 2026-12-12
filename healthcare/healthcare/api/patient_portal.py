@@ -4,14 +4,10 @@ from datetime import datetime
 import frappe
 from frappe import _
 from frappe.model.document import Document
-<<<<<<< HEAD
-from frappe.query_builder import Order
-from frappe.utils import get_datetime, get_time, getdate
-=======
+
 from frappe.query_builder import Case, Order
 from frappe.query_builder.functions import Coalesce, IfNull, Max
 from frappe.utils import get_datetime, get_email_address, get_time, getdate
->>>>>>> b9af0ef (fix: keep billed results, samples and reports on the invoice that bills them now)
 
 import erpnext
 
