@@ -93,6 +93,25 @@ class ServiceRequestController(Document):
 
 
 REQUEST_DOCTYPES = ("Medication Request", "Service Request")
+STOPPED_STATUSES = ("revoked-Request Status", "entered-in-error-Request Status")
+CLOSED_APPOINTMENT_STATUSES = ("Cancelled", "No Show")
+
+
+def validate_order_not_stopped(work):
+	"""For the validate of a record that does an order's work."""
+	if work.service_request and work.has_value_changed("service_request"):
+		validate_order_open(work.service_request, work.doctype)
+
+
+def validate_order_open(service_request, work_doctype):
+	status = frappe.db.get_value("Service Request", service_request, "status")
+	if status in STOPPED_STATUSES:
+		frappe.throw(
+			_("Service Request {0} is revoked or entered in error. No new {1} can be added to it.").format(
+				frappe.bold(service_request), _(work_doctype)
+			),
+			title=_("Order Stopped"),
+		)
 
 
 @frappe.whitelist()

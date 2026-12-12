@@ -15,6 +15,7 @@ from erpnext.setup.doctype.terms_and_conditions.terms_and_conditions import (
 	get_terms_and_conditions,
 )
 
+from healthcare.controllers.service_request_controller import validate_order_not_stopped
 from healthcare.healthcare.api.nursing_common import has_value
 from healthcare.healthcare.doctype.observation.observation_consumables import (
 	issue_consumables,
@@ -36,6 +37,7 @@ class Observation(Document):
 			return frappe.db.get_value("Sales Invoice", self.sales_invoice, "status")
 
 	def validate(self):
+		validate_order_not_stopped(self)
 		self.set_age()
 		self.set_result_time()
 		self.set_status()
