@@ -26,6 +26,7 @@ def create_patient_assessment(source_name: str, target_doc: str | dict | Documen
 		{
 			"Therapy Session": {
 				"doctype": "Patient Assessment",
+				"field_no_map": ["naming_series"],
 				"field_map": [
 					["therapy_session", "name"],
 					["patient", "patient"],

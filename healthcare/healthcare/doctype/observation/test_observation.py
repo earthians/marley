@@ -7,15 +7,23 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import flt, getdate, nowtime
 
+from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
+
 from healthcare.healthcare.doctype.observation.observation import (
 	add_note,
+	get_root_observations,
 	is_numbers_with_exceptions,
 	numeric_value_in_band,
 	record_observation_result,
 	set_observation_status,
 )
 from healthcare.healthcare.doctype.service_request.service_request import make_observation
-from healthcare.tests.factories.billing import invoice_item
+from healthcare.healthcare.utils import get_billed_observation_template, get_observations_to_invoice
+from healthcare.patches.v16_0 import (
+	add_patient_to_sales_invoice_item,
+	set_invoiced_on_billed_walk_in_results,
+)
+from healthcare.tests.factories.billing import invoice_item, invoice_items
 from healthcare.tests.factories.lab import (
 	create_mixed_sub_panel_template,
 	create_multi_level_template,
@@ -90,6 +98,254 @@ class TestObservation(HealthcareTestSuite):
 				},
 			)
 		)
+
+	def test_invoice_bills_existing_observation_without_creating_duplicate_work(self):
+		self.enable_observation_on_invoice_submit()
+		patient = self.get_test_patient()
+		customer = frappe.db.get_value("Patient", patient, "customer")
+		without_sample = "_Test Observation without Sample"
+		with_sample = "_Test Observation with Sample"
+		cases = ((without_sample, None), (with_sample, None), (with_sample, without_sample))
+
+		for existing_template, new_template in cases:
+			with self.subTest(existing_template=existing_template, new_template=new_template):
+				observation = self.create_lab_observation(patient, existing_template, "100")
+				set_observation_status(observation.name, "Approved")
+				item = frappe.get_cached_value("Observation Template", existing_template, "item")
+				invoice = frappe.new_doc(
+					"Sales Invoice", company=observation.company, patient=patient, customer=customer
+				)
+				invoice.append(
+					"items",
+					{
+						"item_code": item,
+						"qty": 1,
+						"rate": 300,
+						"reference_dt": "Observation",
+						"reference_dn": observation.name,
+					},
+				)
+				if new_template:
+					new_item = frappe.get_cached_value("Observation Template", new_template, "item")
+					invoice.append("items", {"item_code": new_item, "qty": 1, "rate": 300})
+				invoice.submit()
+
+				self.assertTrue(observation.reload().invoiced)
+				self.assertEqual(observation.sales_invoice, invoice.name)
+				self.assertEqual(
+					get_root_observations(get_invoice_report(invoice.name))[0].name, observation.name
+				)
+				created = frappe.get_all(
+					"Observation",
+					filters={"sales_invoice": invoice.name, "name": ["!=", observation.name]},
+					pluck="observation_template",
+				)
+				self.assertEqual(created, [new_template] if new_template else [])
+				sample_filters = {"reference_doc": "Sales Invoice", "reference_name": invoice.name}
+				self.assertFalse(frappe.db.exists("Sample Collection", sample_filters))
+
+	def test_cancelling_the_invoice_of_a_billed_result_gives_it_back_to_billing(self):
+		self.enable_observation_on_invoice_submit()
+		observation = self.create_lab_observation("_Test Patient", "_Test Observation without Sample", "100")
+		set_observation_status(observation.name, "Approved")
+		cancelled = bill_observation(observation)
+		cancelled.cancel()
+
+		patient = frappe.get_doc("Patient", "_Test Patient")
+		billable = [row["reference_name"] for row in get_observations_to_invoice(patient, "_Test Company")]
+		self.assertIn(observation.name, billable)
+		self.assertFalse(get_invoice_report(cancelled.name))
+		invoice = bill_observation(observation)
+		self.assertEqual(get_root_observations(get_invoice_report(invoice.name))[0].name, observation.name)
+
+	def test_a_credit_note_gives_a_billed_result_back_to_billing(self):
+		self.enable_observation_on_invoice_submit()
+		observation = self.create_lab_observation("_Test Patient", "_Test Observation without Sample", "100")
+		set_observation_status(observation.name, "Approved")
+		sales_invoice = bill_observation(observation)
+		credit_note = make_sales_return(sales_invoice.name)
+
+		credit_note.submit()
+		observation.reload()
+		self.assertEqual((observation.invoiced, observation.sales_invoice), (0, None))
+		self.assertIn(observation.name, billable_observations("_Test Patient"))
+
+		credit_note.cancel()
+		observation.reload()
+		self.assertEqual((observation.invoiced, observation.sales_invoice), (1, sales_invoice.name))
+
+	def test_a_credit_note_gives_walk_in_work_back_to_billing(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(sales_invoice)
+		credit_note = make_sales_return(sales_invoice.name)
+
+		credit_note.submit()
+		self.assertFalse(observation.reload().invoiced)
+		self.assertIn(observation.name, billable_observations("_Test Patient"))
+
+		credit_note.cancel()
+		self.assertTrue(observation.reload().invoiced)
+		self.assertNotIn(observation.name, billable_observations("_Test Patient"))
+
+	def test_a_credit_note_of_walk_in_work_billed_again_cannot_be_cancelled(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(sales_invoice)
+		credit_note = make_sales_return(sales_invoice.name)
+		credit_note.submit()
+		bill_observation(observation)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "is billed again on"):
+			credit_note.cancel()
+
+	def test_cancelling_a_credit_note_bills_again_walk_in_work_given_back_by_a_later_invoice(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(sales_invoice)
+		credit_note = make_sales_return(sales_invoice.name)
+		credit_note.submit()
+		bill_observation(observation).cancel()
+
+		credit_note.cancel()
+
+		observation.reload()
+		self.assertEqual((observation.invoiced, observation.sales_invoice), (1, sales_invoice.name))
+		self.assertNotIn(observation.name, billable_observations("_Test Patient"))
+		self.assertTrue(get_invoice_report(sales_invoice.name))
+
+	def test_walk_in_work_is_invoiced_until_its_invoice_is_cancelled(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(sales_invoice)
+		self.assertTrue(observation.invoiced)
+		self.assertNotIn(observation.name, billable_observations("_Test Patient"))
+
+		sales_invoice.cancel()
+
+		self.assertFalse(observation.reload().invoiced)
+		self.assertIn(observation.name, billable_observations("_Test Patient"))
+
+	def test_rebilling_cancelled_walk_in_work_does_not_create_it_again(self):
+		self.enable_observation_on_invoice_submit()
+		cancelled = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(cancelled)
+		cancelled.cancel()
+
+		sales_invoice = bill_observation(observation)
+
+		results = frappe.get_all(
+			"Observation", {"sales_invoice": ["in", [cancelled.name, sales_invoice.name]]}
+		)
+		self.assertEqual([result.name for result in results], [observation.name])
+		self.assertEqual(observation.reload().sales_invoice, sales_invoice.name)
+		self.assertFalse(get_invoice_report(cancelled.name))
+		self.assertTrue(get_invoice_report(sales_invoice.name))
+
+	def test_unfinished_walk_in_work_stays_billable_after_its_new_invoice_is_cancelled(self):
+		self.enable_observation_on_invoice_submit()
+		cancelled = invoice_item("_Test Patient", "_Test Observation without Sample")
+		observation = walk_in_result(cancelled)
+		cancelled.cancel()
+
+		bill_observation(observation).cancel()
+
+		self.assertEqual(observation.reload().docstatus, 0)
+		self.assertIn(observation.name, billable_observations("_Test Patient"))
+
+	def test_rebilling_a_cancelled_walk_in_panel_moves_its_sample_collection(self):
+		self.enable_observation_on_invoice_submit()
+		cancelled = invoice_item("_Test Patient", "_Test Observation Grouped with Sample")
+		panel = walk_in_result(cancelled)
+		cancelled.cancel()
+
+		sales_invoice = bill_observation(panel)
+
+		collection = {"reference_doc": "Sales Invoice", "patient": "_Test Patient"}
+		references = frappe.get_all("Sample Collection", collection, pluck="reference_name")
+		self.assertIn(sales_invoice.name, references)
+		self.assertNotIn(cancelled.name, references)
+
+	def test_rebilling_a_credited_walk_in_panel_moves_its_sample_collection(self):
+		self.enable_observation_on_invoice_submit()
+		credited = invoice_item("_Test Patient", "_Test Observation Grouped with Sample")
+		panel = walk_in_result(credited)
+		make_sales_return(credited.name).submit()
+
+		sales_invoice = bill_observation(panel)
+
+		collection = {"reference_doc": "Sales Invoice", "patient": "_Test Patient"}
+		references = frappe.get_all("Sample Collection", collection, pluck="reference_name")
+		self.assertIn(sales_invoice.name, references)
+		self.assertNotIn(credited.name, references)
+
+	def test_giving_back_a_billed_result_refreshes_the_report_it_leaves(self):
+		self.enable_observation_on_invoice_submit()
+		observation = self.create_lab_observation("_Test Patient", "_Test Observation without Sample", "100")
+		set_observation_status(observation.name, "Approved")
+		invoice = bill_observations([observation], new_templates=["_Test Observation Operand 2"])
+		report = get_invoice_report(invoice.name)
+		self.assertEqual(frappe.db.get_value("Diagnostic Report", report, "status"), "Partially Approved")
+
+		invoice.cancel()
+
+		self.assertEqual(frappe.db.get_value("Diagnostic Report", report, "status"), "Open")
+
+	def test_an_uncollected_walk_in_sample_stays_on_its_cancelled_invoice(self):
+		self.enable_observation_on_invoice_submit()
+		cancelled = invoice_items(
+			"_Test Patient",
+			[{"item": "_Test Observation without Sample"}, {"item": "_Test Observation with Sample"}],
+		)
+		observation = walk_in_result(cancelled, "_Test Observation without Sample")
+		cancelled.cancel()
+
+		bill_observation(observation)
+
+		collection = {"reference_doc": "Sales Invoice", "reference_name": cancelled.name}
+		self.assertTrue(frappe.db.exists("Sample Collection", collection))
+
+	def test_an_item_on_two_templates_cannot_be_billed_without_an_order(self):
+		self.enable_observation_on_invoice_submit()
+		with self.assertRaisesRegex(frappe.ValidationError, "more than one Observation Template"):
+			invoice_item("_Test Patient", "_Test Observation Shared Item")
+
+	def test_a_row_billing_another_record_does_not_make_an_observation_from_its_item(self):
+		item = frappe.get_cached_value("Observation Template", "_Test Observation without Sample", "item")
+		row = frappe._dict(item_code=item, reference_dt="Patient Appointment", reference_dn="_Test")
+		self.assertIsNone(get_billed_observation_template(row))
+		self.assertEqual(
+			get_billed_observation_template(frappe._dict(item_code=item)), "_Test Observation without Sample"
+		)
+
+	def test_patch_marks_billed_walk_in_work_invoiced(self):
+		self.enable_observation_on_invoice_submit()
+		billed = walk_in_result(invoice_item("_Test Patient", "_Test Observation without Sample"))
+		returned_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		returned = walk_in_result(returned_invoice)
+		make_sales_return(returned_invoice.name).submit()
+		frappe.db.set_value("Observation", {"name": ["in", [billed.name, returned.name]]}, "invoiced", 0)
+
+		set_invoiced_on_billed_walk_in_results.execute()
+
+		self.assertTrue(billed.reload().invoiced)
+		self.assertFalse(returned.reload().invoiced)
+
+	def test_a_report_with_a_test_waiting_for_its_sample_is_not_approved(self):
+		self.enable_observation_on_invoice_submit()
+		observation = self.create_lab_observation("_Test Patient", "_Test Observation without Sample", "100")
+		set_observation_status(observation.name, "Approved")
+
+		invoice = bill_observations([observation], new_templates=["_Test Observation with Sample"])
+
+		status = frappe.db.get_value("Diagnostic Report", get_invoice_report(invoice.name), "status")
+		self.assertEqual(status, "Partially Approved")
+
+	def test_invoice_rejects_a_result_of_another_patient(self):
+		observation = self.create_lab_observation("_Test Patient", "_Test Observation without Sample", "100")
+
+		with self.assertRaisesRegex(frappe.ValidationError, "is not a result of this patient"):
+			bill_observation(observation, patient="_Test Patient 1")
 
 	def test_has_component_observation_from_invoice_without_sample(self):
 		self.enable_observation_on_invoice_submit()
@@ -736,6 +992,91 @@ class TestObservation(HealthcareTestSuite):
 			frappe.db.get_value("Observation", {"sales_invoice": sales_invoice.name}, "service_request")
 		)
 
+	def test_an_invoice_row_bills_the_invoice_patient_by_default(self):
+		self.enable_observation_on_invoice_submit()
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		row = sales_invoice.items[0]
+		self.assertEqual(row.patient, "_Test Patient")
+		self.assertEqual(
+			frappe.db.get_value("Observation", {"sales_invoice": sales_invoice.name}, "sales_invoice_item"),
+			row.name,
+		)
+
+	def test_changing_the_invoice_patient_moves_only_the_rows_that_inherited_it(self):
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		template = "_Test Observation without Sample"
+		rows = [{"item": template}, {"item": template, "patient": "_Test Patient 1"}]
+		sales_invoice = invoice_items("_Test Patient", rows, submit=False)
+
+		sales_invoice.patient = "_Test Patient 2"
+		sales_invoice.save()
+
+		patients = [row.patient for row in sales_invoice.items]
+		self.assertEqual(patients, ["_Test Patient 2", "_Test Patient 1"])
+
+	def test_an_invoice_row_can_bill_an_order_of_its_own_patient(self):
+		service_request = order_observation()
+		sales_invoice = invoice_items(
+			"_Test Patient", [{"item": "_Test Observation without Sample"}], submit=False
+		)
+		row = sales_invoice.items[0]
+		row.update({"reference_dt": "Service Request", "reference_dn": service_request})
+		row.patient = "_Test Observation Order Patient"
+
+		sales_invoice.save()
+
+		self.assertEqual(sales_invoice.items[0].patient, "_Test Observation Order Patient")
+
+	def test_an_invoice_for_two_patients_creates_a_sample_collection_for_each_patient(self):
+		self.enable_observation_on_invoice_submit()
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		template = "_Test Observation with Sample"
+		rows = [{"item": template}, {"item": template, "patient": "_Test Patient 1"}]
+		sales_invoice = invoice_items("_Test Patient", rows)
+
+		for patient in ("_Test Patient", "_Test Patient 1"):
+			collection = {"reference_name": sales_invoice.name, "patient": patient}
+			self.assertEqual(frappe.db.count("Sample Collection", collection), 1)
+
+	def test_each_patient_report_on_a_shared_invoice_holds_only_that_patients_results(self):
+		self.enable_observation_on_invoice_submit()
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		template = "_Test Observation without Sample"
+		rows = [{"item": template}, {"item": template, "patient": "_Test Patient 1"}]
+		sales_invoice = invoice_items("_Test Patient", rows)
+		reports = {
+			patient: frappe.db.get_value(
+				"Diagnostic Report", {"docname": sales_invoice.name, "patient": patient}
+			)
+			for patient in ("_Test Patient", "_Test Patient 1")
+		}
+
+		for patient, report in reports.items():
+			self.assertEqual([row.patient for row in get_root_observations(report)], [patient])
+
+		observation = frappe.get_doc("Observation", get_root_observations(reports["_Test Patient"])[0].name)
+		observation.result = "5"
+		observation.save()
+		set_observation_status(observation.name, "Approved")
+		self.assertEqual(
+			frappe.db.get_value("Diagnostic Report", reports["_Test Patient"], "status"), "Approved"
+		)
+		self.assertNotEqual(
+			frappe.db.get_value("Diagnostic Report", reports["_Test Patient 1"], "status"), "Approved"
+		)
+
+	def test_patch_sets_the_invoice_patient_on_rows_without_one(self):
+		sales_invoice = invoice_item("_Test Patient", "_Test Observation without Sample")
+		row = sales_invoice.items[0].name
+		frappe.db.set_value("Sales Invoice Item", row, "patient", None, update_modified=False)
+		modified = frappe.db.get_value("Sales Invoice Item", row, "modified")
+
+		add_patient_to_sales_invoice_item.set_patient_from_invoice()
+
+		patched = frappe.db.get_value("Sales Invoice Item", row, ["patient", "modified"], as_dict=True)
+		self.assertEqual(patched.patient, "_Test Patient")
+		self.assertEqual(patched.modified, modified)
+
 	def test_a_recorded_service_request_cannot_be_chosen_again(self):
 		service_request = order_observation()
 		record_observation()
@@ -775,9 +1116,113 @@ class TestObservation(HealthcareTestSuite):
 		encounter = create_patient_encounter("_Test Observation Order Patient", panel)
 		service_request = frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
 		self.assertFalse(record_observation(observation_template=panel).service_request)
+		self.assertIn("Service Request Not Linked", message_titles())
 
 		ordered_panel, _doctype = make_observation(service_request)
 		self.assertTrue(frappe.db.exists("Observation", {"parent_observation": ordered_panel}))
+
+	def test_creating_an_observation_from_a_recorded_service_request_opens_the_recorded_one(self):
+		service_request = order_observation()
+		observation = record_observation()
+
+		self.assertEqual((observation.name, "Observation", "New"), make_observation(service_request))
+		self.assertEqual(1, frappe.db.count("Observation", {"service_request": service_request}))
+
+	def test_a_sample_test_recorded_by_hand_leaves_its_order_to_collect_the_sample(self):
+		service_request = order_observation("_Test Observation with Sample")
+		self.assertFalse(
+			record_observation(observation_template="_Test Observation with Sample").service_request
+		)
+		self.assertIn("Service Request Not Linked", message_titles())
+
+		self.assertEqual("Sample Collection", make_observation(service_request)[1])
+
+	def test_a_sample_test_cannot_record_its_order_by_hand(self):
+		service_request = order_observation("_Test Observation with Sample")
+		make_observation(service_request)
+		self.assertRaises(
+			frappe.ValidationError,
+			record_observation,
+			service_request,
+			"_Test Observation with Sample",
+		)
+
+	def test_a_service_request_of_another_template_type_cannot_be_chosen(self):
+		service_request = order_observation()
+		frappe.db.set_value("Service Request", service_request, "template_dt", "Lab Test Template")
+		self.assertRaises(frappe.ValidationError, record_observation, service_request)
+
+	def test_deleting_a_linked_observation_removes_its_empty_order_report(self):
+		service_request = order_observation()
+		observation = record_observation()
+		encounter = frappe.db.get_value("Service Request", service_request, "order_group")
+		report = {"ref_doctype": "Patient Encounter", "docname": encounter}
+		self.assertTrue(frappe.db.exists("Diagnostic Report", report))
+
+		observation.delete()
+		self.assertFalse(frappe.db.exists("Diagnostic Report", report))
+
+	def test_deleting_a_linked_observation_keeps_a_report_with_other_observations(self):
+		encounter = create_patient_encounter(
+			"_Test Observation Order Patient", "_Test Observation without Sample", orders=2
+		)
+		first, second = frappe.get_all(
+			"Service Request", {"order_group": encounter.name}, pluck="name", order_by="name"
+		)
+		make_observation(second)
+		observation = record_observation(first)
+
+		observation.delete()
+		self.assertTrue(
+			frappe.db.exists(
+				"Diagnostic Report", {"ref_doctype": "Patient Encounter", "docname": encounter.name}
+			)
+		)
+
+	def test_deleting_an_observation_keeps_the_report_of_a_collected_order(self):
+		service_request = order_observation("_Test Observation with Sample")
+		make_observation(service_request)
+		observation = record_observation(observation_template="_Test Observation with Sample")
+		observation.service_request = service_request
+		observation.flags.ignore_validate = True
+		observation.save()
+		encounter = frappe.db.get_value("Service Request", service_request, "order_group")
+
+		observation.delete()
+		self.assertTrue(
+			frappe.db.exists("Diagnostic Report", {"ref_doctype": "Patient Encounter", "docname": encounter})
+		)
+
+	def test_rejecting_a_sample_test_linked_by_hand_replaces_it(self):
+		service_request = order_observation("_Test Observation with Sample")
+		observation = record_observation(observation_template="_Test Observation with Sample")
+		observation.service_request = service_request
+		observation.result = "5"
+		observation.flags.ignore_validate = True
+		observation.save()
+		set_observation_status(observation.name, "Approved")
+
+		set_observation_status(observation.name, "Rejected")
+		self.assertTrue(frappe.db.exists("Observation", {"service_request": service_request, "docstatus": 0}))
+
+	def test_rejecting_a_panel_linked_by_hand_replaces_it(self):
+		panel = "_Test Observation Grouped without Sample"
+		service_request = order_observation(panel)
+		observation = record_observation(observation_template=panel)
+		observation.service_request = service_request
+		observation.flags.ignore_validate = True
+		observation.save()
+		for component in frappe.get_all(
+			"Observation", {"parent_observation": observation.name}, pluck="name"
+		):
+			frappe.get_doc("Observation", component).update({"result": "5"}).save()
+		set_observation_status(observation.name, "Approved")
+
+		set_observation_status(observation.name, "Rejected")
+
+		replacement = {"service_request": service_request, "docstatus": 0, "has_component": 1}
+		self.assertTrue(frappe.db.exists("Observation", replacement))
+		self.assertEqual(frappe.db.get_value("Observation", observation.name, "docstatus"), 2)
 
 	def create_lab_observation(self, patient, observation_template, result, data_type="Quantity"):
 		observation = frappe.get_doc(
@@ -911,7 +1356,7 @@ class TestObservation(HealthcareTestSuite):
 		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
 
 
-def create_patient_encounter(patient, observation_template):
+def create_patient_encounter(patient, observation_template, orders=1):
 	patient_encounter = frappe.new_doc("Patient Encounter")
 	patient_encounter.patient = patient
 	patient_encounter.company = "_Test Company"
@@ -920,17 +1365,16 @@ def create_patient_encounter(patient, observation_template):
 	patient_encounter.encounter_date = getdate()
 	patient_encounter.encounter_time = nowtime()
 
-	patient_encounter.append("lab_test_prescription", {"observation_template": observation_template})
+	for _order in range(orders):
+		patient_encounter.append("lab_test_prescription", {"observation_template": observation_template})
 
 	patient_encounter.submit()
 	return patient_encounter
 
 
-def order_observation():
+def order_observation(observation_template="_Test Observation without Sample"):
 	"""No other suite orders for this patient, so its only open Service Requests are the test's."""
-	encounter = create_patient_encounter(
-		"_Test Observation Order Patient", "_Test Observation without Sample"
-	)
+	encounter = create_patient_encounter("_Test Observation Order Patient", observation_template)
 	return frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
 
 
@@ -951,3 +1395,48 @@ def record_observation(service_request=None, observation_template="_Test Observa
 
 def message_titles():
 	return [message.get("title") for message in frappe.get_message_log()]
+
+
+def bill_observation(observation, patient=None):
+	"""A submitted invoice of `patient` whose item bills the existing `observation`."""
+	return bill_observations([observation], patient)
+
+
+def bill_observations(observations, patient=None, new_templates=None):
+	"""A submitted invoice of `patient` with one item for each existing observation,
+	then one for each template in `new_templates`."""
+	patient = patient or observations[0].patient
+	invoice = frappe.new_doc(
+		"Sales Invoice",
+		company=observations[0].company,
+		patient=patient,
+		customer=frappe.db.get_value("Patient", patient, "customer"),
+	)
+	for observation in observations:
+		item = frappe.get_cached_value("Observation Template", observation.observation_template, "item")
+		row = {"item_code": item, "qty": 1, "rate": 300}
+		invoice.append("items", {**row, "reference_dt": "Observation", "reference_dn": observation.name})
+	for template in new_templates or []:
+		item = frappe.get_cached_value("Observation Template", template, "item")
+		invoice.append("items", {"item_code": item, "qty": 1, "rate": 300})
+	invoice.submit()
+	return invoice
+
+
+def walk_in_result(sales_invoice, observation_template=None):
+	"""The top-level result an invoice row without an order made."""
+	filters = {"sales_invoice": sales_invoice.name, "parent_observation": ["is", "not set"]}
+	if observation_template:
+		filters["observation_template"] = observation_template
+	return frappe.get_doc("Observation", frappe.db.get_value("Observation", filters))
+
+
+def billable_observations(patient):
+	patient = frappe.get_doc("Patient", patient)
+	return [row["reference_name"] for row in get_observations_to_invoice(patient, "_Test Company")]
+
+
+def get_invoice_report(sales_invoice):
+	return frappe.db.get_value(
+		"Diagnostic Report", {"ref_doctype": "Sales Invoice", "docname": sales_invoice}
+	)
