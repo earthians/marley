@@ -46,6 +46,9 @@ class ServiceRequestController(Document):
 			if self.status == "active-Medication Request Status":
 				self.db_set("status", "cancelled-Medication Request Status")
 
+	def validate_new_status(self, status):
+		"""A request type overrides this to refuse a status."""
+
 	def set_patient_age(self):
 		patient = frappe.get_doc("Patient", self.patient)
 		self.patient_age_data = patient.get_age()
@@ -90,11 +93,32 @@ class ServiceRequestController(Document):
 
 
 REQUEST_DOCTYPES = ("Medication Request", "Service Request")
+STOPPED_STATUSES = ("revoked-Request Status", "entered-in-error-Request Status")
+CLOSED_APPOINTMENT_STATUSES = ("Cancelled", "No Show")
+
+
+def validate_order_not_stopped(work):
+	"""For the validate of a record that does an order's work."""
+	if work.service_request and work.has_value_changed("service_request"):
+		validate_order_open(work.service_request, work.doctype)
+
+
+def validate_order_open(service_request, work_doctype):
+	status = frappe.db.get_value("Service Request", service_request, "status")
+	if status in STOPPED_STATUSES:
+		frappe.throw(
+			_("Service Request {0} is revoked or entered in error. No new {1} can be added to it.").format(
+				frappe.bold(service_request), _(work_doctype)
+			),
+			title=_("Order Stopped"),
+		)
 
 
 @frappe.whitelist()
 def set_request_status(doctype: str, request: str, status: str) -> None:
 	if doctype not in REQUEST_DOCTYPES:
 		frappe.throw(_("Cannot set the status of {0}").format(_(doctype)), frappe.PermissionError)
-	frappe.has_permission(doctype, "write", request, throw=True)
-	frappe.db.set_value(doctype, request, "status", status)
+	request_doc = frappe.get_doc(doctype, request)
+	request_doc.check_permission("write")
+	request_doc.validate_new_status(status)
+	request_doc.db_set("status", status)

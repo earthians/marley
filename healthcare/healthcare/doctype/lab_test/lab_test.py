@@ -7,6 +7,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_link_to_form, getdate, now_datetime
 
+from healthcare.controllers.service_request_controller import STOPPED_STATUSES, validate_order_not_stopped
 from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
 from healthcare.healthcare.doctype.service_request.service_request import (
 	update_service_request_status,
@@ -15,6 +16,7 @@ from healthcare.healthcare.doctype.service_request.service_request import (
 
 class LabTest(Document):
 	def validate(self):
+		validate_order_not_stopped(self)
 		if not self.is_new():
 			self.set_secondary_uom_result()
 
@@ -161,7 +163,7 @@ def create_lab_test_from_encounter(encounter):
 			"Service Request",
 			filters={
 				"order_group": encounter.name,
-				"status": ["!=", "completed-Request Status"],
+				"status": ["not in", ["completed-Request Status", *STOPPED_STATUSES]],
 				"template_dt": "Lab Test Template",
 			},
 			fields=["name"],
