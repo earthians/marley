@@ -4,7 +4,6 @@ from datetime import datetime
 import frappe
 from frappe import _
 from frappe.model.document import Document
-
 from frappe.query_builder import Case, Order
 from frappe.query_builder.functions import Coalesce, IfNull, Max
 from frappe.utils import get_datetime, get_email_address, get_time, getdate
