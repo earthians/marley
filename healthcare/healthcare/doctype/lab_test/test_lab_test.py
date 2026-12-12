@@ -3,7 +3,7 @@
 
 
 import frappe
-from frappe.utils import getdate
+from frappe.utils import getdate, nowdate
 
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import (
 	get_income_account,
@@ -27,10 +27,20 @@ class TestLabTest(HealthcareTestSuite):
 		lab_template.save()
 		self.assertEqual(frappe.db.get_value("Item", lab_template.item, "disabled"), 1)
 
-		lab_template.reload()
+		lab_template.lab_test_rate += 100
+		lab_template.change_in_item = 1
+		lab_template.save()
+		self.assertEqual(frappe.db.get_value("Item", lab_template.item, "disabled"), 1)
+		self.assertEqual(
+			frappe.db.get_value(
+				"Item Price", {"item_code": lab_template.item, "valid_from": nowdate()}, "price_list_rate"
+			),
+			lab_template.lab_test_rate,
+		)
 
 		lab_template.disabled = 0
 		lab_template.save()
+		self.assertEqual(frappe.db.get_value("Item", lab_template.item, "disabled"), 0)
 
 	def test_reqd_result_lab_test_raises(self):
 		lab_template = frappe.get_doc("Lab Test Template", "_Test Lab Test - without Sample")

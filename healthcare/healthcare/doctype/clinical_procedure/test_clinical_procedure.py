@@ -25,6 +25,20 @@ class TestClinicalProcedure(HealthcareTestSuite):
 		procedure_template.save()
 		self.assertEqual(frappe.db.get_value("Item", procedure_template.item, "disabled"), 1)
 
+		procedure_template.rate += 100
+		procedure_template.save()
+		self.assertEqual(frappe.db.get_value("Item", procedure_template.item, "disabled"), 1)
+		self.assertEqual(
+			frappe.db.get_value(
+				"Item Price", {"item_code": procedure_template.item, "valid_from": nowdate()}, "price_list_rate"
+			),
+			procedure_template.rate,
+		)
+
+		procedure_template.disabled = False
+		procedure_template.save()
+		self.assertEqual(frappe.db.get_value("Item", procedure_template.item, "disabled"), 0)
+
 	def test_consumables(self):
 		procedure_template = create_template("_Test Procedure - Dressing", consume_stock=1)
 		add_consumable(procedure_template)
