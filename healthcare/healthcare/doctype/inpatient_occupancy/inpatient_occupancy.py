@@ -4,6 +4,8 @@
 """Bed rent of a stay. billed_qty is the source of truth: the qty of every submitted Sales
 Invoice line for the stay, so an interim bill, a cancelled bill and the final bill add up."""
 
+from math import ceil
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -50,7 +52,15 @@ def get_hours_per_unit(unit_type):
 def get_total_qty(occupancy, unit_type):
 	check_out = get_datetime(occupancy.check_out) if occupancy.check_out else now_datetime()
 	hours = max(time_diff_in_hours(check_out, occupancy.check_in), 0)
-	return max(hours / get_hours_per_unit(unit_type), flt(unit_type.minimum_billable_qty))
+	qty = round_up_qty(hours / get_hours_per_unit(unit_type), unit_type.billable_qty_increment)
+	return max(qty, flt(unit_type.minimum_billable_qty))
+
+
+def round_up_qty(qty, increment):
+	increment = flt(increment)
+	if not increment:
+		return qty
+	return ceil(qty / increment) * increment
 
 
 def get_unbilled_qty(occupancy, unit_type, billed_qty=None):
