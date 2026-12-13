@@ -1,6 +1,7 @@
 # Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 # See license.txt
 
+from unittest.mock import patch
 
 import frappe
 from frappe.utils import add_to_date, flt, now_datetime, nowtime, today
@@ -333,6 +334,32 @@ class TestInpatientRecord(HealthcareTestSuite):
 		ip_record_new = create_inpatient(patient)
 		self.assertRaises(frappe.ValidationError, ip_record_new.save)
 		frappe.db.delete("Inpatient Record")
+
+	def test_transfer_locks_destination_before_accepting_vacancy(self):
+		# A stale cache must never override a locked read of an occupied unit.
+		record = frappe._dict(inpatient_occupancies=[])
+		original_cached = frappe.get_cached_value
+		original_read = frappe.db.get_value
+
+		def cached(*args, **kwargs):
+			if args[:3] == ("Healthcare Service Unit", "Test bed", "occupancy_status"):
+				return "Vacant"
+			return original_cached(*args, **kwargs)
+
+		def locked(*args, **kwargs):
+			if args[:3] == ("Healthcare Service Unit", "Test bed", "occupancy_status"):
+				return "Occupied"
+			return original_read(*args, **kwargs)
+
+		with (
+			patch.object(frappe, "get_cached_value", side_effect=cached),
+			patch.object(frappe.db, "get_value", side_effect=locked) as read,
+			self.assertRaises(frappe.ValidationError),
+		):
+			transfer_patient(record, "Test bed", now_datetime())
+
+		read.assert_any_call("Healthcare Service Unit", "Test bed", "occupancy_status", for_update=True)
+		self.assertFalse(record.inpatient_occupancies)
 
 	def test_validate_admission_on_vacant_service_unit(self):
 		frappe.db.delete("Inpatient Record")
