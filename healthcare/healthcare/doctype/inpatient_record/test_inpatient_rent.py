@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
-from frappe.utils import get_datetime, getdate
+from frappe.utils import add_to_date, get_datetime, getdate
 
 from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import get_unbilled_qty
 from healthcare.healthcare.doctype.inpatient_occupancy.legacy_rent import set_billed_qty
@@ -192,9 +192,53 @@ class TestInpatientRent(HealthcareTestSuite):
 			check_out_beds_left_by_a_transfer.execute()
 			self.assertEqual([1], rent_to_bill(record))
 
-	def test_an_insurance_claim_covers_the_stay_in_half_units_rounded_up(self):
-		hours = [0, 6, 12, 30, 36, 40, 48]
-		self.assertEqual([0.5, 0.5, 0.5, 1.5, 1.5, 2, 2], [get_claim_qty(hour, 24) for hour in hours])
+	def test_an_insurance_claim_covers_the_stay_rounded_up_to_the_increment(self):
+		stays = [stay_of(hours) for hours in (0, 6, 12, 30, 36, 40, 48)]
+		half_units = frappe._dict(no_of_hours=24, billable_qty_increment="0.5")
+		exact = frappe._dict(no_of_hours=24, billable_qty_increment="")
+
+		self.assertEqual([0.5, 0.5, 0.5, 1.5, 1.5, 2, 2], [get_claim_qty(s, half_units) for s in stays])
+		self.assertEqual([0, 0.25, 0.5, 1.25, 1.5], [get_claim_qty(s, exact) for s in stays[:5]])
+
+	def test_the_bill_rounds_the_stay_up_to_the_increment(self):
+		stay = frappe._dict(check_in="2026-11-10 08:00:00", check_out="2026-11-11 14:00:00", billed_qty=0)
+		qtys = [
+			get_unbilled_qty(stay, frappe._dict(no_of_hours=24, billable_qty_increment=increment))
+			for increment in ("", "0.5", "1")
+		]
+
+		self.assertEqual([1.25, 1.5, 2], qtys)
+
+	def test_a_second_past_a_step_bills_and_claims_the_next_step(self):
+		whole_days = frappe._dict(no_of_hours=24, billable_qty_increment="1")
+		stays = [stay_of(1 / 3600), stay_of(24), stay_of(24 + 1 / 3600)]
+
+		self.assertEqual([1, 1, 2], [get_unbilled_qty(stay, whole_days) for stay in stays])
+		self.assertEqual([1, 1, 2], [get_claim_qty(stay, whole_days) for stay in stays])
+
+	def test_the_claim_covers_the_minimum_qty_the_bill_charges(self):
+		unit_type = frappe._dict(no_of_hours=24, minimum_billable_qty=1, billable_qty_increment="")
+		stay = stay_of(18)
+
+		self.assertEqual(1, get_unbilled_qty(stay, unit_type))
+		self.assertEqual(1, get_claim_qty(stay, unit_type))
+
+	def test_generated_rent_rounds_the_stay_up_to_the_increment(self):
+		self.bill_rent_by_push()
+		unit_type = frappe.db.get_value(
+			"Healthcare Service Unit", get_healthcare_service_unit(), "service_unit_type"
+		)
+		frappe.db.set_value("Healthcare Service Unit Type", unit_type, "billable_qty_increment", "1")
+		self.addCleanup(frappe.clear_document_cache, "Healthcare Service Unit Type", unit_type)
+		with freeze_time("2026-11-11 14:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			self.assertEqual([2], uninvoiced_qty(write_rent_rows(record)))
+
+	def test_the_minimum_qty_wins_over_a_smaller_rounded_stay(self):
+		unit_type = frappe._dict(no_of_hours=24, minimum_billable_qty=1, billable_qty_increment="0.5")
+		stay = frappe._dict(check_in="2026-11-10 08:00:00", check_out="2026-11-10 14:00:00", billed_qty=0)
+
+		self.assertEqual(1, get_unbilled_qty(stay, unit_type))
 
 	def test_discharge_waits_for_closed_stays_and_a_first_bill_on_the_open_bed(self):
 		self.bill_rent_by_pull()
@@ -791,6 +835,11 @@ class TestInpatientRent(HealthcareTestSuite):
 
 	def bill_rent_by_push(self):
 		setup_inpatient_settings("automatically_generate_billable", 1)
+
+
+def stay_of(hours):
+	check_in = get_datetime("2026-11-10 08:00:00")
+	return frappe._dict(check_in=check_in, check_out=add_to_date(check_in, hours=hours), billed_qty=0)
 
 
 def admit_at(check_in):
