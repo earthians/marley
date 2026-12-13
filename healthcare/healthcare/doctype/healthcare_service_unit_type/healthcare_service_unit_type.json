@@ -29,9 +29,10 @@
   "item_group",
   "uom",
   "no_of_hours",
-  "minimum_billable_qty",
   "column_break_11",
   "rate",
+  "minimum_billable_qty",
+  "billable_qty_increment",
   "change_in_item"
  ],
  "fields": [
@@ -211,6 +212,13 @@
    "label": "Minimum Billable Quantity"
   },
   {
+   "depends_on": "inpatient_occupancy",
+   "fieldname": "billable_qty_increment",
+   "fieldtype": "Select",
+   "label": "Billable Quantity Increment",
+   "options": "\n0.5\n1"
+  },
+  {
    "depends_on": "eval: !doc.__islocal",
    "fieldname": "column_break_zyud",
    "fieldtype": "Column Break"
@@ -230,7 +238,7 @@
    "link_fieldname": "service_unit_type"
   }
  ],
- "modified": "2026-05-22 18:17:03.738299",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Healthcare Service Unit Type",
