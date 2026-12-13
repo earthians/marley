@@ -31,7 +31,10 @@ from healthcare.healthcare.doctype.treatment_counselling.test_treatment_counsell
 	create_patient_encounter,
 )
 from healthcare.healthcare.utils import get_inpatient_services_to_invoice, set_invoiced
-from healthcare.patches.v16_0 import set_billed_qty_on_inpatient_occupancy
+from healthcare.patches.v16_0 import (
+	check_out_beds_left_by_a_transfer,
+	set_billed_qty_on_inpatient_occupancy,
+)
 from healthcare.patches.v16_0.set_billed_qty_on_inpatient_occupancy import (
 	delete_uninvoiced_legacy_rent_rows,
 )
@@ -121,6 +124,73 @@ class TestInpatientRent(HealthcareTestSuite):
 			),
 		)
 		self.assertEqual("Vacant", frappe.db.get_value("Healthcare Service Unit", bed, "occupancy_status"))
+
+	def test_the_upgrade_checks_out_a_bed_an_old_transfer_left_open(self):
+		self.bill_rent_by_pull()
+		other_unit = "_Test HSU - OT - _TC"
+		frappe.db.set_value("Healthcare Service Unit", other_unit, "occupancy_status", "Vacant")
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			stay = record.inpatient_occupancies[0]
+			transfer_patient(record, other_unit, "2026-11-11 08:00:00")
+			# An old transfer left the stay without a check out and the bed occupied.
+			frappe.db.set_value("Inpatient Occupancy", stay.name, "check_out", None)
+			frappe.db.set_value("Healthcare Service Unit", stay.service_unit, "occupancy_status", "Occupied")
+			self.assertEqual([3], rent_to_bill(record))
+
+			check_out_beds_left_by_a_transfer.execute()
+			self.assertEqual([1], rent_to_bill(record))
+
+		self.assertEqual(
+			get_datetime("2026-11-11 08:00:00"),
+			frappe.db.get_value("Inpatient Occupancy", stay.name, "check_out"),
+		)
+		self.assertEqual(
+			"Vacant", frappe.db.get_value("Healthcare Service Unit", stay.service_unit, "occupancy_status")
+		)
+
+	def test_the_upgrade_keeps_the_current_bed_open_on_a_return_to_an_old_bed(self):
+		self.bill_rent_by_pull()
+		other_unit = "_Test HSU - OT - _TC"
+		frappe.db.set_value("Healthcare Service Unit", other_unit, "occupancy_status", "Vacant")
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			bed = record.inpatient_occupancies[0].service_unit
+			transfer_patient(record, other_unit, "2026-11-11 08:00:00")
+			transfer_patient(record, bed, "2026-11-12 08:00:00")
+			# An old transfer marked only the beds left behind as left, without a check out.
+			first_stay, second_stay, current_stay = (row.name for row in record.inpatient_occupancies)
+			for stay in (first_stay, second_stay):
+				frappe.db.set_value("Inpatient Occupancy", stay, "check_out", None)
+			frappe.db.set_value("Healthcare Service Unit", other_unit, "occupancy_status", "Occupied")
+
+			check_out_beds_left_by_a_transfer.execute()
+
+		self.assertEqual(
+			(0, None), frappe.db.get_value("Inpatient Occupancy", current_stay, ["left", "check_out"])
+		)
+		self.assertEqual("Occupied", frappe.db.get_value("Healthcare Service Unit", bed, "occupancy_status"))
+		self.assertEqual(
+			"Vacant", frappe.db.get_value("Healthcare Service Unit", other_unit, "occupancy_status")
+		)
+		self.assertEqual(
+			get_datetime("2026-11-11 08:00:00"),
+			frappe.db.get_value("Inpatient Occupancy", first_stay, "check_out"),
+		)
+
+	def test_the_upgrade_shares_an_old_bill_again_across_the_stays_it_checks_out(self):
+		self.bill_rent_by_pull()
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_in_two_stays()
+			# An old transfer left the first stay without a check out.
+			frappe.db.set_value(
+				"Inpatient Occupancy", record.inpatient_occupancies[0].name, "check_out", None
+			)
+			add_legacy_rent_row(record, 2, invoiced=1)
+			set_billed_qty_on_inpatient_occupancy.execute()
+
+			check_out_beds_left_by_a_transfer.execute()
+			self.assertEqual([1], rent_to_bill(record))
 
 	def test_an_insurance_claim_covers_the_stay_in_half_units_rounded_up(self):
 		hours = [0, 6, 12, 30, 36, 40, 48]
