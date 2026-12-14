@@ -460,7 +460,8 @@ def get_result_category(row, bands, normal):
 		if operator:
 			return _categorise_limit(operator, value, low, high), None
 
-	doc = frappe._dict(row, result=str(value) if value is not None else row.result)
+	numeric = row.permitted_data_type in NUMERIC_DATA_TYPES
+	doc = frappe._dict(row, result=str(value) if numeric and value is not None else row.result)
 	matched = match_reference_band(doc, bands)
 	if not matched and value is not None:
 		matched = _get_nearest_band(bands, normal, value)

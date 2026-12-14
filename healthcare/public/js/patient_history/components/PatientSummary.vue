@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { formatAge } from "../utils/format";
 const props = defineProps({
 	patientName: { type: String, default: "" },
 	api: { type: Object, required: true },
@@ -45,9 +46,7 @@ const initials = computed(
 			.join("")
 			.toUpperCase() || "P",
 );
-const years = computed(() =>
-	patient.value?.dob ? moment().diff(patient.value.dob, "years") : null,
-);
+const age = computed(() => formatAge(patient.value?.dob));
 const expandedFields = computed(() => [
 	[__("Occupation"), details.value?.occupation],
 	[__("Blood Group"), details.value?.blood_group || patient.value?.blood_group],
@@ -109,11 +108,8 @@ function toggle() {
 					>
 				</h2>
 				<p>
-					{{ patient.sex
-					}}<template v-if="years !== null"
-						>, {{ years }} {{ __("yrs") }}</template
-					>
-					· {{ __("Blood Group") }}: {{ patient.blood_group || "—"
+					{{ patient.sex }}<template v-if="age">, {{ age }}</template> ·
+					{{ __("Blood Group") }}: {{ patient.blood_group || "—"
 					}}<template v-if="patient.creation">
 						· {{ __("Registered") }}
 						{{ moment(patient.creation).format("MMM YYYY") }}</template

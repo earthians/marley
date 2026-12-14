@@ -26,3 +26,19 @@ export function temperatureInCelsius(value) {
 	if (number === null) return null;
 	return number > 50 ? Math.round(((number - 32) * 50) / 9) / 10 : number;
 }
+export function formatAge(dob, today = new Date()) {
+	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dob || "");
+	if (!match) return "";
+	const [year, month, day] = match.slice(1).map(Number);
+	let months = (today.getFullYear() - year) * 12 + today.getMonth() + 1 - month;
+	if (today.getDate() < day) months -= 1;
+	if (months < 0) return "";
+	if (months >= 12) return `${Math.floor(months / 12)} ${__("yrs")}`;
+	const anchor = new Date(year, month - 1 + months, day);
+	const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+	const days = Math.round((start - anchor) / 86400000);
+	const parts = [];
+	if (months) parts.push(`${months} ${__("mo")}`);
+	if (days || !months) parts.push(`${days} ${__("d")}`);
+	return parts.join(" ");
+}

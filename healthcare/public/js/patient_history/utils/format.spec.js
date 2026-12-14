@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { temperatureInCelsius, toNumber } from "./format";
+import { beforeEach, describe, expect, it } from "vitest";
+import { formatAge, temperatureInCelsius, toNumber } from "./format";
 
 describe("format", () => {
+	beforeEach(() => {
+		globalThis.__ = text => text;
+	});
 	it("treats empty values as missing", () => {
 		expect(toNumber(null)).toBe(null);
 		expect(toNumber("")).toBe(null);
@@ -11,5 +14,13 @@ describe("format", () => {
 		expect(temperatureInCelsius("98.6")).toBe(37);
 		expect(temperatureInCelsius("37.5")).toBe(37.5);
 		expect(temperatureInCelsius("")).toBe(null);
+	});
+	it("shows months and days for infants", () => {
+		const now = new Date(2026, 11, 14);
+		expect(formatAge("1990-06-01", now)).toBe("36 yrs");
+		expect(formatAge("2026-09-04", now)).toBe("3 mo 10 d");
+		expect(formatAge("2026-10-14", now)).toBe("2 mo");
+		expect(formatAge("2026-12-09", now)).toBe("5 d");
+		expect(formatAge("", now)).toBe("");
 	});
 });
