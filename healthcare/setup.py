@@ -1,4 +1,5 @@
 # isort: skip_file
+import click
 import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields, delete_custom_fields
@@ -289,6 +290,8 @@ def setup_healthcare():
 	setup_domain()
 
 	frappe.clear_cache()
+
+	click.secho("Thank you for installing Marley Healthcare!", fg="green")
 
 
 def setup_domain():
