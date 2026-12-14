@@ -1,0 +1,23 @@
+{
+ "color": "#E79913",
+ "creation": "2026-11-30 13:30:00.000000",
+ "docstatus": 0,
+ "doctype": "Number Card",
+ "document_type": "Patient Appointment",
+ "dynamic_filters_json": "[[\"Patient Appointment\", \"company\", \"=\", \"frappe.defaults.get_user_default(\\\"Company\\\")\"]]",
+ "filters_json": "[[\"Patient Appointment\", \"appointment_date\", \"Timespan\", \"today\"], [\"Patient Appointment\", \"status\", \"=\", \"Checked In\"]]",
+ "function": "Count",
+ "idx": 0,
+ "is_public": 1,
+ "is_standard": 1,
+ "label": "Waiting Now",
+ "modified": "2026-11-30 13:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Healthcare",
+ "name": "Waiting Now",
+ "owner": "Administrator",
+ "show_full_number": 0,
+ "show_percentage_stats": 0,
+ "stats_time_interval": "Daily",
+ "type": "Document Type"
+}

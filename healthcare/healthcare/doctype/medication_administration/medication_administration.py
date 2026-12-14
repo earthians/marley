@@ -196,3 +196,8 @@ class DoseReferences:
 
 	def refuse(self, message):
 		frappe.throw(message, title=_("Dose Does Not Match Its Order"))
+
+
+def on_doctype_update():
+	frappe.db.add_index("Medication Administration", ["status", "scheduled_time"])
+	frappe.db.add_index("Medication Administration", ["patient", "scheduled_time"])

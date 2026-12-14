@@ -74,9 +74,9 @@ class PatientSnapshot:
 		return doses_on_the_round(self.patient, statuses=["Scheduled"], limit=5)
 
 	def care_plan(self):
-		from healthcare.healthcare.api.nursing_care_plan import get_care_plan
+		from healthcare.healthcare.api.nursing_care_plan import active_care_plan
 
-		return get_care_plan(self.patient)
+		return active_care_plan(self.patient)
 
 	def missed_medications(self):
 		from healthcare.healthcare.api.medication import missed_doses
@@ -129,8 +129,9 @@ class PatientBanner:
 			"gender": self.patient.sex,
 			"age": self.age(),
 			"blood_group": self.patient.blood_group,
-			"allergies": self.patient.allergies,
+			"allergies": self.allergies(),
 			"identifier": self.patient.uid,
+			"image": self.patient.image,
 			"practitioner": self.practitioner(),
 			"location": self.location(),
 		}
@@ -148,6 +149,22 @@ class PatientBanner:
 
 		months = days // 30
 		return f"{months} M" if months else f"{days} D"
+
+	def allergies(self):
+		"""Active Patient Allergy records, then the free text in the patient's medical history."""
+		recorded = frappe.get_all(
+			"Patient Allergy",
+			filters={"patient": self.patient.name, "status": "Active"},
+			fields=["allergy", "severity"],
+			order_by="recorded_on desc",
+		)
+		allergies = [
+			f"{allergy.allergy} ({_(allergy.severity)})" if allergy.severity else allergy.allergy
+			for allergy in recorded
+		]
+		if (self.patient.allergies or "").strip():
+			allergies.append(self.patient.allergies.strip())
+		return allergies
 
 	def practitioner(self):
 		"""The doctor named on the source document."""
@@ -273,6 +290,11 @@ def get_banner(patient: str, reference_doctype: str | None = None, reference_nam
 
 
 @frappe.whitelist()
-def get_snapshot(patient: str, limit: int = 10) -> dict:
-	ChartAccess(patient).to_read()
+def get_snapshot(
+	patient: str,
+	limit: int = 10,
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+) -> dict:
+	ChartAccess(patient, reference_doctype, reference_name).to_read()
 	return PatientSnapshot(patient, int(limit)).as_dict()

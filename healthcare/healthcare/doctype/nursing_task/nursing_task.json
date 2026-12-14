@@ -79,7 +79,8 @@
    "label": "Reference Name",
    "no_copy": 1,
    "options": "reference_doctype",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "allow_on_submit": 1,
@@ -246,7 +247,8 @@
    "label": "Patient",
    "options": "Patient",
    "read_only_depends_on": "eval:doc.reference_name",
-   "reqd": 1
+   "reqd": 1,
+   "search_index": 1
   },
   {
    "fieldname": "title",
@@ -324,7 +326,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-08-25 12:13:57.464864",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Nursing Task",

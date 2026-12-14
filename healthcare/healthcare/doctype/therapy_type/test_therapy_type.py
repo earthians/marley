@@ -16,6 +16,18 @@ class TestTherapyType(HealthcareTestSuite):
 		therapy_type.save()
 		self.assertEqual(frappe.db.get_value("Item", therapy_type.item, "disabled"), 1)
 
+		therapy_type.rate += 100
+		therapy_type.save()
+		self.assertEqual(frappe.db.get_value("Item", therapy_type.item, "disabled"), 1)
+		self.assertEqual(
+			frappe.db.get_value("Item Price", {"item_code": therapy_type.item}, "price_list_rate"),
+			therapy_type.rate,
+		)
+
+		therapy_type.disabled = 0
+		therapy_type.save()
+		self.assertEqual(frappe.db.get_value("Item", therapy_type.item, "disabled"), 0)
+
 
 def create_therapy_type():
 	exercise = create_exercise_type()

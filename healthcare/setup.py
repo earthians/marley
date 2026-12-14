@@ -1,7 +1,8 @@
 # isort: skip_file
+import click
 import frappe
 from frappe import _
-from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields, delete_custom_fields
 
 from erpnext.setup.utils import insert_record
 
@@ -106,6 +107,13 @@ data = {
 				"options": "Healthcare Practitioner",
 				"insert_after": "reference_dn",
 				"read_only": True,
+			},
+			{
+				"fieldname": "patient",
+				"label": "Patient",
+				"fieldtype": "Link",
+				"options": "Patient",
+				"insert_after": "practitioner",
 			},
 			{
 				"fieldname": "medical_department",
@@ -283,6 +291,8 @@ def setup_healthcare():
 
 	frappe.clear_cache()
 
+	click.secho("Thank you for installing Marley Healthcare!", fg="green")
+
 
 def setup_domain():
 	"""
@@ -310,6 +320,7 @@ def before_uninstall():
 	"""
 	Remove Custom Fields, portal menu items, domain
 	"""
+	delete_custom_fields(data["custom_fields"])
 	delete_custom_records()
 	remove_portal_settings_menu_items()
 
@@ -349,6 +360,28 @@ def create_custom_records():
 	setup_code_systems()
 	setup_order_status_codes()
 	setup_observation_reference_types()
+	create_procedure_safety_questions()
+
+
+def create_procedure_safety_questions():
+	settings = frappe.get_single("Healthcare Settings")
+	if settings.procedure_safety_questions:
+		return
+	for section, question in get_procedure_safety_questions():
+		settings.append("procedure_safety_questions", {"section": section, "question": question})
+	settings.flags.ignore_mandatory = True
+	settings.save(ignore_permissions=True)
+
+
+def get_procedure_safety_questions():
+	return [
+		("Identity and Consent", _("Patient identity confirmed with two identifiers")),
+		("Identity and Consent", _("Procedure and site confirmed with the patient")),
+		("Identity and Consent", _("Consent form signed")),
+		("Patient", _("Known allergies checked")),
+		("Patient", _("Blood thinners checked")),
+		("Patient", _("Patient feels well today")),
+	]
 
 
 def create_medical_departments():
@@ -1185,8 +1218,8 @@ def get_patient_history_config():
 			"encounter_date",
 			[
 				{"label": "Healthcare Practitioner", "fieldname": "practitioner", "fieldtype": "Link"},
-				{"label": "Symptoms", "fieldname": "symptoms", "fieldtype": "Table Multiselect"},
-				{"label": "Diagnosis", "fieldname": "diagnosis", "fieldtype": "Table Multiselect"},
+				{"label": "Symptoms", "fieldname": "symptoms", "fieldtype": "Table MultiSelect"},
+				{"label": "Diagnosis", "fieldname": "diagnosis", "fieldtype": "Table MultiSelect"},
 				{"label": "Drug Prescription", "fieldname": "drug_prescription", "fieldtype": "Table"},
 				{"label": "Lab Tests", "fieldname": "lab_test_prescription", "fieldtype": "Table"},
 				{"label": "Clinical Procedures", "fieldname": "procedure_prescription", "fieldtype": "Table"},
@@ -1200,11 +1233,7 @@ def get_patient_history_config():
 				{"label": "Procedure Template", "fieldname": "procedure_template", "fieldtype": "Link"},
 				{"label": "Healthcare Practitioner", "fieldname": "practitioner", "fieldtype": "Link"},
 				{"label": "Notes", "fieldname": "notes", "fieldtype": "Small Text"},
-				{
-					"label": "Service Unit",
-					"fieldname": "service_unit",
-					"fieldtype": "Healthcare Service Unit",
-				},
+				{"label": "Service Unit", "fieldname": "service_unit", "fieldtype": "Link"},
 				{"label": "Start Time", "fieldname": "start_time", "fieldtype": "Time"},
 				{"label": "Sample", "fieldname": "sample", "fieldtype": "Link"},
 			],
@@ -1229,7 +1258,7 @@ def get_patient_history_config():
 					"fieldname": "sensitivity_test_items",
 					"fieldtype": "Table",
 				},
-				{"label": "Comments", "fieldname": "lab_test_comment", "fieldtype": "Table"},
+				{"label": "Comments", "fieldname": "lab_test_comment", "fieldtype": "Text"},
 			],
 		),
 		"Therapy Session": (
@@ -1239,7 +1268,7 @@ def get_patient_history_config():
 				{"label": "Healthcare Practitioner", "fieldname": "practitioner", "fieldtype": "Link"},
 				{"label": "Therapy Plan", "fieldname": "therapy_plan", "fieldtype": "Link"},
 				{"label": "Duration", "fieldname": "duration", "fieldtype": "Int"},
-				{"label": "Location", "fieldname": "location", "fieldtype": "Link"},
+				{"label": "Location", "fieldname": "location", "fieldtype": "Select"},
 				{"label": "Healthcare Service Unit", "fieldname": "service_unit", "fieldtype": "Link"},
 				{"label": "Start Time", "fieldname": "start_time", "fieldtype": "Time"},
 				{"label": "Exercises", "fieldname": "exercises", "fieldtype": "Table"},

@@ -75,7 +75,8 @@
    "fieldtype": "Link",
    "label": "Inpatient Record",
    "options": "Inpatient Record",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "naming_series",
@@ -513,7 +514,7 @@
    "link_fieldname": "reference_name"
   }
  ],
- "modified": "2026-09-05 22:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Patient Encounter",

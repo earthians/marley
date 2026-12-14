@@ -263,7 +263,8 @@
    "fieldtype": "Link",
    "label": "Service Request",
    "options": "Service Request",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "collection_point",
@@ -365,7 +366,7 @@
    "link_fieldname": "sample_collection"
   }
  ],
- "modified": "2026-10-15 20:45:21.929267",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Sample Collection",

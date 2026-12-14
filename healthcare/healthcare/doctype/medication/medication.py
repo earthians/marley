@@ -190,7 +190,7 @@ def change_item_code_from_medication(item_code: str, doc: str) -> None:
 
 
 @frappe.whitelist()
-def get_children(parent=None, is_root=False, **filters):
+def get_children(parent: str | None = None, is_root: bool = False, **filters):
 	if not parent or parent == "Medication":
 		frappe.msgprint(_("Please select a Medication"))
 		return

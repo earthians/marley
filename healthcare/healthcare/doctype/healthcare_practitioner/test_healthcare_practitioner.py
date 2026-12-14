@@ -23,6 +23,40 @@ class TestHealthcarePractitioner(HealthcareTestSuite):
 			)
 			self.assertRaises(frappe.MandatoryError, practitioner.insert)
 
+	def test_practitioner_zero_charge_is_accepted_when_zero_rate_billing_is_allowed(self):
+		frappe.db.set_single_value("Healthcare Settings", "allow_zero_rate_billing", 1)
+		practitioner = frappe.get_doc(
+			{
+				"doctype": "Healthcare Practitioner",
+				"first_name": "__Test Free Healthcare Practitioner",
+				"gender": "Female",
+				"op_consulting_charge_item": "HLC-SI-002",
+				"op_consulting_charge": 0,
+			}
+		)
+
+		practitioner.insert()
+
+		self.assertEqual(practitioner.op_consulting_charge, 0)
+
+	def test_practitioner_zero_inpatient_charge_follows_zero_rate_billing(self):
+		practitioner = frappe.get_doc(
+			{
+				"doctype": "Healthcare Practitioner",
+				"first_name": "__Test Free Inpatient Practitioner",
+				"gender": "Female",
+				"inpatient_visit_charge_item": "HLC-SI-002",
+				"inpatient_visit_charge": 0,
+			}
+		)
+		frappe.db.set_single_value("Healthcare Settings", "allow_zero_rate_billing", 0)
+		self.assertRaises(frappe.MandatoryError, practitioner.insert)
+
+		frappe.db.set_single_value("Healthcare Settings", "allow_zero_rate_billing", 1)
+		practitioner.insert()
+
+		self.assertEqual(practitioner.inpatient_visit_charge, 0)
+
 	def test_practitioner_service_item(self):
 		fieldnames = ["op_consulting_charge", "inpatient_visit_charge"]
 		for idx, fieldname in enumerate(fieldnames):

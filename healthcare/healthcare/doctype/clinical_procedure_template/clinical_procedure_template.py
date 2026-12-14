@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
-from frappe.utils import today
+from frappe.utils import cint, today
 
 
 class ClinicalProcedureTemplate(Document):
@@ -51,16 +51,13 @@ class ClinicalProcedureTemplate(Document):
 
 
 @frappe.whitelist()
-def get_item_details(args=None):
-	if not isinstance(args, dict):
-		args = json.loads(args)
-
+def get_item_details(item_code: str):
 	item = frappe.db.get_all(
-		"Item", filters={"disabled": 0, "name": args.get("item_code")}, fields=["stock_uom", "item_name"]
+		"Item", filters={"disabled": 0, "name": item_code}, fields=["stock_uom", "item_name"]
 	)
 
 	if not item:
-		frappe.throw(_("Item {0} is not active").format(args.get("item_code")))
+		frappe.throw(_("Item {0} is not active").format(item_code))
 
 	item = item[0]
 	ret = {
@@ -146,7 +143,7 @@ def update_item_and_item_price(doc):
 		item_doc.item_name = item_name
 		item_doc.item_group = item_group
 		item_doc.description = doc.description if doc.get("doctype") == "Clinical Procedure Template" else ""
-		item_doc.disabled = 0
+		item_doc.disabled = cint(doc.get("disabled"))
 		item_doc.save(ignore_permissions=True)
 		if rate:
 			if not frappe.db.exists("Item Price", {"item_code": doc.item, "valid_from": today()}):

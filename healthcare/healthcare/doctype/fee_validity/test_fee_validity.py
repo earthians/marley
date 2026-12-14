@@ -3,16 +3,17 @@
 
 
 import frappe
+from frappe.tests.classes.context_managers import freeze_time
 from frappe.utils import add_days, date_diff, getdate, now_datetime, nowdate
 
 from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
 
 from healthcare.healthcare.doctype.fee_validity.fee_validity import (
+	calculate_valid_till,
 	check_fee_validity,
 	create_fee_validity,
 	get_fee_validity,
 	manage_fee_validity,
-	query_fee_validity,
 	update_validity_status,
 )
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import (
@@ -29,30 +30,34 @@ from healthcare.healthcare.doctype.patient_appointment.test_patient_appointment 
 	update_status,
 )
 from healthcare.healthcare.utils import get_encounters_to_invoice
-from healthcare.tests.test_utils import create_encounter
-from healthcare.tests.utils import HealthcareTestSuite
+from healthcare.patches.v16_0 import set_used_up_fee_validity_completed
+from healthcare.tests.factories.encounters import create_encounter
+from healthcare.tests.utils import ROSTER_EMPLOYEE, ROSTER_HOLIDAYS, TEST_TIME, HealthcareTestSuite
 
 
 class TestFeeValidity(HealthcareTestSuite):
 	def setUp(self):
 		super().setUp()
-		frappe.db.sql("""delete from `tabPatient Appointment`""")
-		frappe.db.sql("""delete from `tabPatient Encounter`""")
-		frappe.db.sql("""delete from `tabFee Validity`""")
+		frappe.db.delete("Patient Appointment")
+		frappe.db.delete("Patient Encounter")
+		frappe.db.delete("Fee Validity")
 		make_pos_profile()
 
 	def test_fee_validity(self):
-		patient = frappe.get_list("Patient", pluck="name")[0]
-		practitioner = frappe.get_list("Healthcare Practitioner", pluck="name")[0]
+		patient = "_Test Patient"
+		practitioner = "_Test Healthcare Practitioner 2"
 		item = "HLC-SI-001"
 
-		healthcare_settings = frappe.get_single("Healthcare Settings")
-		healthcare_settings.enable_free_follow_ups = 1
-		healthcare_settings.max_visits = 1
-		healthcare_settings.valid_days = 7
-		healthcare_settings.show_payment_popup = 1
-		healthcare_settings.op_consulting_charge_item = item
-		healthcare_settings.save(ignore_permissions=True)
+		frappe.db.set_single_value(
+			"Healthcare Settings",
+			{
+				"enable_free_follow_ups": 1,
+				"max_visits": 1,
+				"valid_days": 7,
+				"show_payment_popup": 1,
+				"op_consulting_charge_item": item,
+			},
+		)
 
 		# For first appointment, invoice is generated. First appointment not considered in fee validity
 		appointment = create_appointment(patient, practitioner, nowdate())
@@ -117,17 +122,20 @@ class TestFeeValidity(HealthcareTestSuite):
 		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "status"), "Cancelled")
 
 	def test_practitioner_fee_validity(self):
-		patient = frappe.get_list("Patient", pluck="name")[0]
-		practitioner = frappe.get_list("Healthcare Practitioner", pluck="name")[0]
+		patient = "_Test Patient"
+		practitioner = "_Test Healthcare Practitioner 2"
 		item = "HLC-SI-001"
 
-		healthcare_settings = frappe.get_single("Healthcare Settings")
-		healthcare_settings.enable_free_follow_ups = 1
-		healthcare_settings.max_visits = 1
-		healthcare_settings.valid_days = 7
-		healthcare_settings.show_payment_popup = 1
-		healthcare_settings.op_consulting_charge_item = item
-		healthcare_settings.save(ignore_permissions=True)
+		frappe.db.set_single_value(
+			"Healthcare Settings",
+			{
+				"enable_free_follow_ups": 1,
+				"max_visits": 1,
+				"valid_days": 7,
+				"show_payment_popup": 1,
+				"op_consulting_charge_item": item,
+			},
+		)
 
 		frappe.db.set_value(
 			"Healthcare Practitioner",
@@ -248,20 +256,24 @@ class TestFeeValidity(HealthcareTestSuite):
 		)
 
 	def enable_free_follow_ups(self, apply_on_encounters=1, max_visits=1, valid_days=7):
-		patient = frappe.get_list("Patient", pluck="name")[0]
-		practitioner = frappe.get_list("Healthcare Practitioner", pluck="name")[0]
+		patient = "_Test Patient"
+		practitioner = "_Test Healthcare Practitioner 2"
 
 		# another suite may have left this shared patient flagged as admitted
 		frappe.db.set_value("Patient", patient, {"inpatient_record": None, "inpatient_status": None})
 
-		healthcare_settings = frappe.get_single("Healthcare Settings")
-		healthcare_settings.enable_free_follow_ups = 1
-		healthcare_settings.apply_free_follow_ups_on_encounters = apply_on_encounters
-		healthcare_settings.max_visits = max_visits
-		healthcare_settings.valid_days = valid_days
-		healthcare_settings.show_payment_popup = 1
-		healthcare_settings.op_consulting_charge_item = "HLC-SI-001"
-		healthcare_settings.save(ignore_permissions=True)
+		# set directly: saving the document reruns validate, whose set_default calls clear every cache
+		frappe.db.set_single_value(
+			"Healthcare Settings",
+			{
+				"enable_free_follow_ups": 1,
+				"apply_free_follow_ups_on_encounters": apply_on_encounters,
+				"max_visits": max_visits,
+				"valid_days": valid_days,
+				"show_payment_popup": 1,
+				"op_consulting_charge_item": "HLC-SI-001",
+			},
+		)
 
 		return patient, practitioner
 
@@ -283,6 +295,17 @@ class TestFeeValidity(HealthcareTestSuite):
 
 		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "status"), "Expired")
 		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "reference_dn"), encounter.name)
+
+	def test_daily_job_leaves_a_validity_still_in_date_alone(self):
+		patient, practitioner = self.enable_free_follow_ups()
+		create_encounter(patient, practitioner, submit=True)
+		fee_validity = self.get_fee_validity(patient, practitioner)
+		modified = frappe.db.get_value("Fee Validity", fee_validity, "modified")
+
+		update_validity_status()
+
+		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "status"), "Active")
+		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity, "modified"), modified)
 
 	def test_create_fee_validity_skipped_when_one_is_active(self):
 		patient, practitioner = self.enable_free_follow_ups()
@@ -329,6 +352,56 @@ class TestFeeValidity(HealthcareTestSuite):
 		)
 		self.assertEqual(start_date, getdate(new_date))
 		self.assertEqual(date_diff(valid_till, start_date), 7)
+
+	def test_holidays_do_not_use_up_the_valid_days(self):
+		if "hrms" not in frappe.get_installed_apps():
+			self.skipTest("HRMS is not installed")
+
+		_patient, practitioner = self.enable_free_follow_ups()
+		frappe.db.set_value("Healthcare Practitioner", practitioner, "employee", ROSTER_EMPLOYEE)
+		valid_days = frappe.db.get_single_value("Healthcare Settings", "valid_days")
+		frappe.db.set_single_value("Healthcare Settings", "exclude_holidays_from_validity", 1)
+
+		start_date = add_days(TEST_TIME, -1)  # the day before the roster test holiday
+		self.assertEqual(
+			calculate_valid_till(getdate(start_date), valid_days, practitioner),
+			getdate(add_days(start_date, valid_days + 1)),
+		)
+
+		frappe.db.set_single_value("Healthcare Settings", "exclude_holidays_from_validity", 0)
+		self.assertEqual(
+			calculate_valid_till(getdate(start_date), valid_days, practitioner),
+			getdate(add_days(start_date, valid_days)),
+		)
+
+	def test_holidays_found_through_the_practitioner_user(self):
+		if "hrms" not in frappe.get_installed_apps():
+			self.skipTest("HRMS is not installed")
+
+		_patient, practitioner = self.enable_free_follow_ups()
+		user_id = frappe.db.get_value("Employee", ROSTER_EMPLOYEE, "user_id")
+		frappe.db.set_value("Healthcare Practitioner", practitioner, {"employee": None, "user_id": user_id})
+		frappe.db.set_single_value("Healthcare Settings", "exclude_holidays_from_validity", 1)
+
+		start_date = getdate(add_days(TEST_TIME, -1))
+		self.assertEqual(calculate_valid_till(start_date, 7, practitioner), add_days(start_date, 8))
+
+	def test_company_holiday_list_replaces_the_employee_list(self):
+		if "hrms" not in frappe.get_installed_apps():
+			self.skipTest("HRMS is not installed")
+
+		_patient, practitioner = self.enable_free_follow_ups()
+		frappe.db.set_value("Healthcare Practitioner", practitioner, "employee", ROSTER_EMPLOYEE)
+		frappe.db.set_single_value(
+			"Healthcare Settings", {"exclude_holidays_from_validity": 1, "use_company_holiday_list": 1}
+		)
+		start_date = getdate(add_days(TEST_TIME, -1))
+
+		frappe.db.set_value("Company", "_Test Company", "default_holiday_list", None)
+		self.assertEqual(calculate_valid_till(start_date, 7, practitioner), add_days(start_date, 7))
+
+		frappe.db.set_value("Company", "_Test Company", "default_holiday_list", ROSTER_HOLIDAYS)
+		self.assertEqual(calculate_valid_till(start_date, 7, practitioner), add_days(start_date, 8))
 
 	def test_reschedule_uses_practitioner_valid_days(self):
 		patient, practitioner = self.enable_free_follow_ups()
@@ -605,6 +678,96 @@ class TestFeeValidity(HealthcareTestSuite):
 			)
 		)
 
+	def test_a_visit_on_the_last_valid_day_is_free_and_the_next_day_is_billed(self):
+		patient, practitioner = self.enable_free_follow_ups(max_visits=4, valid_days=7)
+		create_encounter(patient, practitioner, submit=True, encounter_date=nowdate())
+
+		last_day = create_encounter(patient, practitioner, submit=True, encounter_date=add_days(nowdate(), 7))
+		day_after = create_encounter(
+			patient, practitioner, submit=True, encounter_date=add_days(nowdate(), 8)
+		)
+
+		self.assertNotIn(last_day.name, self.encounters_to_invoice(patient))
+		self.assertIn(day_after.name, self.encounters_to_invoice(patient))
+
+	def test_a_validity_stays_active_through_its_last_day(self):
+		patient, practitioner = self.enable_free_follow_ups(max_visits=4, valid_days=7)
+		create_encounter(patient, practitioner, submit=True)
+		fee_validity = frappe.get_doc("Fee Validity", self.get_fee_validity(patient, practitioner))
+
+		with freeze_time(f"{fee_validity.valid_till} 23:59:00"):
+			fee_validity.update_status()
+			self.assertEqual(fee_validity.status, "Active")
+		with freeze_time(f"{add_days(fee_validity.valid_till, 1)} 00:01:00"):
+			fee_validity.update_status()
+			self.assertEqual(fee_validity.status, "Expired")
+
+	def used_up_validity(self):
+		patient, practitioner = self.enable_free_follow_ups(max_visits=1, valid_days=7)
+		create_encounter(patient, practitioner, submit=True)
+		follow_up = create_encounter(patient, practitioner, submit=True)
+		fee_validity = frappe.get_doc("Fee Validity", self.get_fee_validity(patient, practitioner))
+		self.assertEqual(fee_validity.status, "Completed")
+		return fee_validity, follow_up
+
+	def test_a_used_up_validity_stays_completed_after_its_last_day(self):
+		fee_validity, _follow_up = self.used_up_validity()
+
+		with freeze_time(f"{add_days(fee_validity.valid_till, 1)} 00:01:00"):
+			fee_validity.update_status()
+			self.assertEqual(fee_validity.status, "Completed")
+
+	def test_daily_job_leaves_a_used_up_validity_alone(self):
+		fee_validity, _follow_up = self.used_up_validity()
+		frappe.db.set_value("Fee Validity", fee_validity.name, "valid_till", add_days(nowdate(), -1))
+		modified = frappe.db.get_value("Fee Validity", fee_validity.name, "modified")
+
+		update_validity_status()
+
+		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity.name, "status"), "Completed")
+		self.assertEqual(frappe.db.get_value("Fee Validity", fee_validity.name, "modified"), modified)
+
+	def test_cancelling_the_follow_up_reopens_a_used_up_validity(self):
+		fee_validity, follow_up = self.used_up_validity()
+
+		follow_up.cancel()
+		fee_validity.reload()
+		self.assertEqual(fee_validity.status, "Active")
+
+		with freeze_time(f"{add_days(fee_validity.valid_till, 1)} 00:01:00"):
+			fee_validity.update_status()
+			self.assertEqual(fee_validity.status, "Expired")
+
+	def test_a_validity_with_no_visits_set_is_not_used_up(self):
+		patient, practitioner = self.enable_free_follow_ups(max_visits=4, valid_days=7)
+		create_encounter(patient, practitioner, submit=True)
+		fee_validity = frappe.get_doc("Fee Validity", self.get_fee_validity(patient, practitioner))
+		fee_validity.max_visits = 0
+
+		fee_validity.update_status()
+		self.assertEqual(fee_validity.status, "Active")
+
+	def expired_copy(self, fee_validity, visited, max_visits):
+		copy = frappe.copy_doc(fee_validity)
+		copy.insert()
+		frappe.db.set_value(
+			"Fee Validity", copy.name, {"status": "Expired", "visited": visited, "max_visits": max_visits}
+		)
+		return copy.name
+
+	def test_patch_relabels_only_used_up_expired_validities(self):
+		fee_validity, _follow_up = self.used_up_validity()
+		used_up = self.expired_copy(fee_validity, visited=1, max_visits=1)
+		visits_left = self.expired_copy(fee_validity, visited=0, max_visits=1)
+		no_visits_set = self.expired_copy(fee_validity, visited=0, max_visits=0)
+
+		set_used_up_fee_validity_completed.execute()
+		set_used_up_fee_validity_completed.execute()
+
+		self.assertEqual(frappe.db.get_value("Fee Validity", used_up, "status"), "Completed")
+		self.assertEqual(frappe.db.get_value("Fee Validity", visits_left, "status"), "Expired")
+		self.assertEqual(frappe.db.get_value("Fee Validity", no_visits_set, "status"), "Expired")
+
 	def test_encounter_uses_practitioner_validity_period(self):
 		patient, practitioner = self.enable_free_follow_ups(max_visits=1, valid_days=7)
 		frappe.db.set_value(
@@ -720,7 +883,7 @@ class TestFeeValidity(HealthcareTestSuite):
 		self.assertTrue(appointment.department)
 		self.assertEqual(self.validity_department(patient, practitioner), appointment.department)
 
-		frappe.db.sql("delete from `tabFee Validity`")
+		frappe.db.delete("Fee Validity")
 		encounter = create_encounter(patient, practitioner, submit=True)
 		self.assertTrue(encounter.medical_department)
 		self.assertEqual(self.validity_department(patient, practitioner), encounter.medical_department)
@@ -740,10 +903,10 @@ class TestFeeValidity(HealthcareTestSuite):
 		patient, practitioner = self.enable_free_follow_ups()
 		appointment = create_appointment(patient, practitioner, nowdate())
 
-		self.act_as("test3@example.com")
-		self.assertRaises(
-			frappe.PermissionError, get_fee_validity, appointment.name, appointment.appointment_date
-		)
+		with self.set_user("test3@example.com"):
+			self.assertRaises(
+				frappe.PermissionError, get_fee_validity, appointment.name, appointment.appointment_date
+			)
 
 	def test_check_fee_validity_requires_read_access_to_the_patient(self):
 		"""A crafted unsaved visit naming any patient must not reveal that patient's validity"""
@@ -753,9 +916,5 @@ class TestFeeValidity(HealthcareTestSuite):
 			{"doctype": "Patient Encounter", "patient": patient, "practitioner": practitioner, "__islocal": 1}
 		)
 
-		self.act_as("test3@example.com")
-		self.assertRaises(frappe.PermissionError, check_fee_validity, crafted)
-
-	def act_as(self, user):
-		self.addCleanup(frappe.set_user, "Administrator")
-		frappe.set_user(user)
+		with self.set_user("test3@example.com"):
+			self.assertRaises(frappe.PermissionError, check_fee_validity, crafted)

@@ -6,19 +6,13 @@ frappe.ui.form.on("Patient Encounter", {
 		if (
 			!frm.doc.__islocal &&
 			frm.doc.docstatus === 1 &&
-			frm.doc.inpatient_status == "Admission Scheduled"
+			["Admission Scheduled", "Admitted"].includes(frm.doc.inpatient_status)
 		) {
 			frappe.db
-				.get_value("Inpatient Record", frm.doc.inpatient_record, [
-					"admission_encounter",
-					"status",
-				])
+				.get_value("Inpatient Record", frm.doc.inpatient_record, "status")
 				.then(r => {
 					if (r.message) {
-						if (
-							r.message.admission_encounter == frm.doc.name &&
-							r.message.status == "Admission Scheduled"
-						) {
+						if (r.message.status == "Admission Scheduled") {
 							frm.add_custom_button(__("Cancel Admission"), function () {
 								cancel_ip_order(frm);
 							});
@@ -441,6 +435,7 @@ var schedule_inpatient = function (frm) {
 	let service_unit_type = "";
 	var dialog = new frappe.ui.Dialog({
 		title: "Patient Admission",
+		size: "large",
 		fields: [
 			{
 				fieldtype: "Link",
@@ -583,12 +578,13 @@ var schedule_inpatient = function (frm) {
 var schedule_discharge = function (frm) {
 	var dialog = new frappe.ui.Dialog({
 		title: "Inpatient Discharge",
+		size: "large",
 		fields: [
 			{
-				fieldtype: "Date",
-				label: "Discharge Ordered Date",
-				fieldname: "discharge_ordered_date",
-				default: "Today",
+				fieldtype: "Datetime",
+				label: "Discharge Ordered On",
+				fieldname: "discharge_ordered_datetime",
+				default: frappe.datetime.now_datetime(),
 				read_only: 1,
 			},
 			{ fieldtype: "Date", label: "Followup Date", fieldname: "followup_date" },
@@ -617,7 +613,6 @@ var schedule_discharge = function (frm) {
 				patient: frm.doc.patient,
 				discharge_encounter: frm.doc.name,
 				discharge_practitioner: frm.doc.practitioner,
-				discharge_ordered_date: dialog.get_value("discharge_ordered_date"),
 				followup_date: dialog.get_value("followup_date"),
 				discharge_instructions: dialog.get_value("discharge_instructions"),
 				discharge_note: dialog.get_value("discharge_note"),
@@ -642,7 +637,6 @@ var schedule_discharge = function (frm) {
 	});
 
 	dialog.show();
-	dialog.$wrapper.find(".modal-dialog").css("width", "800px");
 };
 
 let create_medical_record = function (frm) {

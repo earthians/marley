@@ -467,7 +467,8 @@
    "fieldtype": "Read Only",
    "label": "User ID",
    "no_copy": 1,
-   "options": "User"
+   "options": "User",
+   "search_index": 1
   },
   {
    "allow_in_quick_entry": 1,
@@ -622,7 +623,7 @@
   }
  ],
  "max_attachments": 50,
- "modified": "2026-06-18 13:50:07.543590",
+ "modified": "2026-12-08 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Patient",

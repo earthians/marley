@@ -49,7 +49,7 @@ class TherapyType(Document):
 				item_doc.item_name = self.item_name
 				item_doc.item_group = self.item_group
 				item_doc.description = self.description
-				item_doc.disabled = 0
+				item_doc.disabled = cint(self.disabled)
 				item_doc.ignore_mandatory = True
 				item_doc.save(ignore_permissions=True)
 
@@ -81,7 +81,9 @@ class TherapyType(Document):
 			ch.idx = last_idx + i + 1
 
 	def get_exercises_for_body_parts(self):
-		body_parts = [entry.body_part for entry in self.therapy_for]
+		body_parts = [entry.body_part for entry in (self.get("therapy_for") or []) if entry.body_part]
+		if not body_parts:
+			frappe.throw(_("Please select at least one body part in Therapy For before adding exercises."))
 
 		exercises = frappe.db.sql(
 			"""

@@ -11,6 +11,7 @@
   "patient_name",
   "inpatient_record",
   "inpatient_status",
+  "emergency_record",
   "invoiced",
   "column_break_4",
   "company",
@@ -29,8 +30,7 @@
   "order_group",
   "column_break_vlgf",
   "practitioner",
-  "practitioner_name",
-  "emergency_record"
+  "practitioner_name"
  ],
  "fields": [
   {
@@ -212,7 +212,7 @@
    "link_fieldname": "therapy_plan"
   }
  ],
- "modified": "2026-06-17 18:11:51.318190",
+ "modified": "2026-12-07 10:10:04.590184",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Therapy Plan",

@@ -46,7 +46,7 @@ class PatientHistorySettings(Document):
 				)
 
 	@frappe.whitelist()
-	def get_doctype_fields(self, document_type, fields):
+	def get_doctype_fields(self, document_type: str, fields: str | list):
 		multicheck_fields = []
 		doc_fields = frappe.get_meta(document_type).fields
 
@@ -65,7 +65,7 @@ class PatientHistorySettings(Document):
 		return multicheck_fields
 
 	@frappe.whitelist()
-	def get_date_field_for_dt(self, document_type):
+	def get_date_field_for_dt(self, document_type: str):
 		meta = frappe.get_meta(document_type)
 		date_fields = meta.get("fields", {"fieldtype": ["in", ["Date", "Datetime"]]})
 
@@ -143,14 +143,13 @@ def set_subject_field(doc):
 	else:
 		for entry in patient_history_fields:
 			fieldname = entry.get("fieldname")
-			if entry.get("fieldtype") == "Table" and doc.get(fieldname):
-				formatted_value = get_formatted_value_for_table_field(
-					doc.get(fieldname), meta.get_field(fieldname)
-				)
+			df = meta.get_field(fieldname)
+			if df and df.fieldtype == "Table" and doc.get(fieldname):
+				formatted_value = get_formatted_value_for_table_field(doc.get(fieldname), df)
 				subject += frappe.bold(_(entry.get("label")) + ":") + "<br>" + cstr(formatted_value) + "<br>"
 			else:
 				if doc.get(fieldname):
-					formatted_value = format_value(doc.get(fieldname), meta.get_field(fieldname), doc)
+					formatted_value = format_value(doc.get(fieldname), df, doc)
 					subject += frappe.bold(_(entry.get("label")) + ":") + cstr(formatted_value) + "<br>"
 
 	return subject

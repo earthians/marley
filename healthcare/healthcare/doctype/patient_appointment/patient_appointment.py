@@ -10,6 +10,7 @@ from frappe import _
 from frappe.core.doctype.sms_settings.sms_settings import send_sms
 from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
+from frappe.query_builder.functions import IfNull
 from frappe.utils import (
 	add_to_date,
 	flt,
@@ -22,6 +23,12 @@ from frappe.utils import (
 
 from erpnext.setup.doctype.employee.employee import is_holiday
 
+from healthcare.controllers.service_request_controller import (
+	CLOSED_APPOINTMENT_STATUSES,
+	STOPPED_STATUSES,
+	validate_order_not_stopped,
+	validate_order_open,
+)
 from healthcare.healthcare.api.patient_portal import update_payment_record
 from healthcare.healthcare.doctype.fee_validity.fee_validity import (
 	cancel_fee_validity,
@@ -51,6 +58,8 @@ class OverlapError(frappe.ValidationError):
 
 class PatientAppointment(Document):
 	def validate(self):
+		validate_order_not_stopped(self)
+		self.validate_order_open_on_reopen()
 		self.validate_overlaps()
 		self.validate_based_on_appointments_for()
 		self.validate_service_unit()
@@ -61,6 +70,11 @@ class PatientAppointment(Document):
 		self.set_title()
 		self.update_event()
 		self.set_position_in_queue()
+
+	def validate_order_open_on_reopen(self):
+		before_save = self.get_doc_before_save()
+		if before_save:
+			validate_reopened_order(self.service_request, before_save.status, self.status)
 
 	def on_update(self):
 		if (
@@ -679,7 +693,8 @@ def cancel_appointment(appointment_id):
 		coverage.cancel()
 
 	if appointment.service_request:
-		frappe.db.set_value("Service Request", appointment.service_request, "status", "active-Request Status")
+		order_not_stopped = {"name": appointment.service_request, "status": ["not in", STOPPED_STATUSES]}
+		frappe.db.set_value("Service Request", order_not_stopped, "status", "active-Request Status")
 
 	if appointment.invoiced:
 		sales_invoice = check_sales_invoice_exists(appointment)
@@ -805,11 +820,7 @@ def get_availability_data(date: str, practitioner: str, appointment: str | dict 
 
 
 def check_employee_wise_availability(date, practitioner_doc):
-	employee = None
-	if practitioner_doc.employee:
-		employee = practitioner_doc.employee
-	elif practitioner_doc.user_id:
-		employee = frappe.db.get_value("Employee", {"user_id": practitioner_doc.user_id}, "name")
+	employee = practitioner_doc.get_employee()
 
 	if employee:
 		# check holiday
@@ -1075,6 +1086,11 @@ def check_in_appointment(
 @frappe.whitelist()
 def update_status(appointment_id: str, status: str) -> None:
 	frappe.has_permission("Patient Appointment", "write", appointment_id, throw=True)
+	appointment = frappe.db.get_value(
+		"Patient Appointment", appointment_id, ["service_request", "status"], as_dict=True
+	)
+	if appointment:
+		validate_reopened_order(appointment.service_request, appointment.status, status)
 	if status == "Cancelled":
 		validate_fee_validity_cancellation(frappe.get_doc("Patient Appointment", appointment_id))
 
@@ -1091,6 +1107,16 @@ def update_status(appointment_id: str, status: str) -> None:
 		frappe.db.set_value(
 			"Procedure Prescription", procedure_prescription, "appointment_booked", appointment_booked
 		)
+
+
+def validate_reopened_order(service_request, old_status, new_status):
+	"""A closed appointment doesn't keep its order from being stopped, so reopening it checks the order."""
+	if (
+		service_request
+		and old_status in CLOSED_APPOINTMENT_STATUSES
+		and new_status not in CLOSED_APPOINTMENT_STATUSES
+	):
+		validate_order_open(service_request, "Patient Appointment")
 
 
 def send_confirmation_msg(doc):
@@ -1267,12 +1293,25 @@ def get_prescribed_therapies(patient: str) -> list[tuple]:
 
 
 def update_appointment_status():
-	# update the status of appointments daily
-	appointments = frappe.get_all(
-		"Patient Appointment", {"status": ("not in", ["Closed", "Cancelled", "Confirmed"])}
-	)
-
-	for appointment in appointments:
-		appointment_doc = frappe.get_doc("Patient Appointment", appointment.name)
+	for appointment in appointments_due_a_status_change():
+		appointment_doc = frappe.get_doc("Patient Appointment", appointment)
 		appointment_doc.set_status()
 		appointment_doc.save()
+
+
+def appointments_due_a_status_change():
+	"""Only the appointments set_status would change. Every other status is
+	final for set_status, so reading and saving those each day was wasted work
+	that grew with every past appointment."""
+	appointment = frappe.qb.DocType("Patient Appointment")
+	status = IfNull(appointment.status, "")
+	today = getdate()
+	already_right = ((status == "Scheduled") & (appointment.appointment_date > today)) | (
+		(status == "Open") & (appointment.appointment_date == today)
+	)
+	return (
+		frappe.qb.from_(appointment)
+		.select(appointment.name)
+		.where(status.isin(["", "Scheduled", "Open"]) & ~already_right)
+		.run(pluck=True)
+	)

@@ -81,19 +81,17 @@ frappe.ui.form.on("Inpatient Record", {
 				frm.add_custom_button(__("Schedule Discharge"), function () {
 					frappe.run_serially([
 						() => schedule_discharge(frm),
-						() => generate_billables(frm),
+						() => has_automatic_billables(frm) && generate_billables(frm),
 					]);
 				});
 				frm.add_custom_button(
-					__("Normal"),
+					__("To Another Bed"),
 					function () {
 						transfer_patient_dialog(frm);
 					},
 					__("Transfer"),
 				);
-				frm.add_custom_button(__("Generate Billables"), function () {
-					generate_billables(frm);
-				});
+				add_generate_billables_button(frm);
 				if (
 					!frm.doc.inpatient_occupancies.some(
 						e => e.transferred_for_procedure == 1 && e.left != 1,
@@ -135,6 +133,8 @@ frappe.ui.form.on("Inpatient Record", {
 				frm.add_custom_button(__("Discharge"), function () {
 					discharge_patient(frm);
 				});
+				// A coverage can change or expire after discharge is scheduled.
+				add_generate_billables_button(frm);
 				healthcare.inpatient.BedStockSettlement.attach(frm);
 				if (frm.doc.insurance_policy) {
 					frm.add_custom_button(__("Create Insurance Coverage"), function () {
@@ -390,14 +390,17 @@ let admit_patient_dialog = function (frm) {
 
 let transfer_patient_dialog = function (frm) {
 	let dialog = new frappe.ui.Dialog({
-		title: "Transfer Patient",
+		title: __("Transfer to Another Bed"),
 		width: 100,
 		fields: [
 			{
 				fieldtype: "Link",
-				label: "Leave From",
+				label: __("Leave From"),
 				fieldname: "leave_from",
 				options: "Healthcare Service Unit",
+				description: __(
+					"The patient is checked out of this bed at the Check In time below, and the bed becomes vacant.",
+				),
 				reqd: 1,
 				read_only: 1,
 			},
@@ -542,14 +545,17 @@ let transfer_patient_dialog = function (frm) {
 
 let transfer_for_procedure_dialog = function (frm) {
 	let dialog = new frappe.ui.Dialog({
-		title: "Transfer Patient",
+		title: __("Transfer for Procedure"),
 		width: 100,
 		fields: [
 			{
 				fieldtype: "Link",
-				label: "Leave From",
+				label: __("Keeps Bed"),
 				fieldname: "leave_from",
 				options: "Healthcare Service Unit",
+				description: __(
+					"The patient keeps this bed. It is not checked out and stays occupied until the patient returns.",
+				),
 				reqd: 1,
 				read_only: 1,
 			},
@@ -656,18 +662,13 @@ let transfer_for_procedure_dialog = function (frm) {
 var schedule_discharge = function (frm) {
 	var dialog = new frappe.ui.Dialog({
 		title: "Inpatient Discharge",
+		size: "large",
 		fields: [
 			{
 				fieldtype: "Link",
 				label: "Discharge Practitioner",
 				fieldname: "discharge_practitioner",
 				options: "Healthcare Practitioner",
-			},
-			{
-				fieldtype: "Datetime",
-				label: "Discharge Ordered DateTime",
-				fieldname: "discharge_ordered_datetime",
-				default: frappe.datetime.now_datetime(),
 			},
 			{
 				fieldtype: "Date",
@@ -697,9 +698,6 @@ var schedule_discharge = function (frm) {
 			var discharge_order = {
 				patient: frm.doc.patient,
 				discharge_practitioner: dialog.get_value("discharge_practitioner"),
-				discharge_ordered_datetime: dialog.get_value(
-					"discharge_ordered_datetime",
-				),
 				followup_date: dialog.get_value("followup_date"),
 				discharge_instructions: dialog.get_value("discharge_instructions"),
 				discharge_note: dialog.get_value("discharge_note"),
@@ -721,7 +719,6 @@ var schedule_discharge = function (frm) {
 	});
 
 	dialog.show();
-	dialog.$wrapper.find(".modal-dialog").css("width", "800px");
 };
 
 let cancel_ip_order = function (frm) {
@@ -850,6 +847,16 @@ var create_treatment_counselling = function (frm, args) {
 			}
 		},
 	});
+};
+
+let has_automatic_billables = function (frm) {
+	return Boolean(frm.doc.__onload && frm.doc.__onload.automatic_billables);
+};
+
+let add_generate_billables_button = function (frm) {
+	frm.add_custom_button(__("Generate Billables"), function () {
+		generate_billables(frm);
+	}).prop("disabled", !has_automatic_billables(frm));
 };
 
 var generate_billables = function (frm) {

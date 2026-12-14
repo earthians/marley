@@ -7,18 +7,20 @@ import json
 import frappe
 from frappe.utils import getdate, strip_html
 
+from healthcare.healthcare.doctype.patient_history_settings.patient_history_settings import (
+	set_subject_field,
+)
 from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestPatientHistorySettings(HealthcareTestSuite):
 	def setUp(self):
 		super().setUp()
-		dt = create_custom_doctype()
 		settings = frappe.get_single("Patient History Settings")
 		settings.append(
 			"custom_doctypes",
 			{
-				"document_type": dt.name,
+				"document_type": "Test Patient Feedback",
 				"date_fieldname": "date",
 				"selected_fields": json.dumps(
 					[
@@ -33,7 +35,7 @@ class TestPatientHistorySettings(HealthcareTestSuite):
 
 	def test_custom_doctype_medical_record(self):
 		# tests for medical record creation of standard doctypes in test_patient_medical_record.py
-		patient = frappe.get_list("Patient", pluck="name")[0]
+		patient = "_Test Patient"
 		doc = create_doc(patient)
 		# check for medical record
 		medical_rec = frappe.db.exists(
@@ -49,29 +51,36 @@ class TestPatientHistorySettings(HealthcareTestSuite):
 		self.assertEqual(medical_rec.patient, patient)
 		self.assertEqual(medical_rec.communication_date, getdate())
 
-
-def create_custom_doctype():
-	if not frappe.db.exists("DocType", "Test Patient Feedback"):
-		doc = frappe.get_doc(
-			{
-				"doctype": "DocType",
-				"module": "Healthcare",
-				"custom": 1,
-				"is_submittable": 1,
-				"fields": [
-					{"label": "Date", "fieldname": "date", "fieldtype": "Date"},
-					{"label": "Patient", "fieldname": "patient", "fieldtype": "Link", "options": "Patient"},
-					{"label": "Rating", "fieldname": "rating", "fieldtype": "Rating"},
-					{"label": "Feedback", "fieldname": "feedback", "fieldtype": "Small Text"},
-				],
-				"permissions": [{"role": "System Manager", "read": 1}],
-				"name": "Test Patient Feedback",
-			}
+	def test_subject_uses_doctype_fieldtype_not_stored_fieldtype(self):
+		# sites installed before #1471 store lab_test_comment as "Table"; it is a Text field
+		set_lab_test_history_fields(
+			[{"label": "Comments", "fieldname": "lab_test_comment", "fieldtype": "Table"}]
 		)
-		doc.insert()
-		return doc
-	else:
-		return frappe.get_doc("DocType", "Test Patient Feedback")
+		lab_test = frappe.new_doc("Lab Test")
+		lab_test.lab_test_comment = "Sample haemolysed"
+
+		subject = set_subject_field(lab_test)
+
+		self.assertEqual(strip_html(subject), "Comments:Sample haemolysed")
+
+	def test_subject_renders_table_field_as_table(self):
+		set_lab_test_history_fields(
+			[{"label": "Normal Test Result", "fieldname": "normal_test_items", "fieldtype": "Table"}]
+		)
+		lab_test = frappe.new_doc("Lab Test")
+		lab_test.append("normal_test_items", {"lab_test_name": "Haemoglobin", "result_value": "13.5"})
+
+		subject = set_subject_field(lab_test)
+
+		self.assertIn("<table", subject)
+		self.assertIn("Haemoglobin", subject)
+
+
+def set_lab_test_history_fields(fields):
+	row = frappe.db.exists("Patient History Standard Document Type", {"document_type": "Lab Test"})
+	if not row:
+		raise AssertionError("Patient History Settings has no Lab Test row")
+	frappe.db.set_value("Patient History Standard Document Type", row, "selected_fields", json.dumps(fields))
 
 
 def create_doc(patient):

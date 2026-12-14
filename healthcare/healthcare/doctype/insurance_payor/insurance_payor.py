@@ -2,6 +2,8 @@
 # For license information, please see license.txt
 
 
+from datetime import date
+
 import frappe
 from frappe import _
 from frappe.contacts.address_and_contact import load_address_and_contact
@@ -144,7 +146,7 @@ def get_account(parent_field, insurance_payor, company):
 
 
 @frappe.whitelist()
-def has_active_contract(insurance_payor, company, on_date=None):
+def has_active_contract(insurance_payor: str, company: str, on_date: str | date | None = None):
 	if not frappe.db.get_value("Insurance Payor", insurance_payor, "disabled"):
 		return frappe.db.exists(
 			"Insurance Payor Contract",

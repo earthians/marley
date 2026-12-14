@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt, get_link_to_form, get_time, getdate
 
+from healthcare.controllers.service_request_controller import validate_order_not_stopped
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import (
 	get_income_account,
 	get_receivable_account,
@@ -23,6 +24,16 @@ from healthcare.healthcare.utils import validate_nursing_tasks
 
 class TherapySession(Document):
 	def validate(self):
+		validate_order_not_stopped(self)
+		if self.patient and self.therapy_plan:
+			plan_patient = frappe.db.get_value("Therapy Plan", self.therapy_plan, "patient")
+			if self.patient != plan_patient:
+				frappe.throw(
+					_(
+						"The patient on the Therapy Session must match the patient on the selected Therapy Plan."
+					)
+				)
+
 		self.set_exercises_from_therapy_type()
 		self.validate_duplicate()
 		self.set_total_counts()
@@ -158,7 +169,7 @@ class TherapySession(Document):
 
 
 @frappe.whitelist()
-def create_therapy_session(source_name, target_doc=None):
+def create_therapy_session(source_name: str, target_doc: str | dict | Document | None = None):
 	def set_missing_values(source, target):
 		therapy_type = frappe.get_doc("Therapy Type", source.therapy_type)
 		target.exercises = therapy_type.exercises
@@ -209,6 +220,7 @@ def invoice_therapy_session(source_name: str, target_doc: Document | str | None 
 		{
 			"Therapy Session": {
 				"doctype": "Sales Invoice",
+				"field_no_map": ["naming_series"],
 				"field_map": [
 					["patient", "patient"],
 					["practitioner", "ref_practitioner"],

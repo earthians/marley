@@ -3,13 +3,16 @@
 
 
 import frappe
-from frappe.utils import getdate, nowtime
+from frappe.utils import getdate, nowdate
 
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import (
 	get_income_account,
 	get_receivable_account,
 )
 from healthcare.healthcare.doctype.lab_test.lab_test import create_multiple
+from healthcare.healthcare.doctype.service_request.service_request import set_service_request_status
+from healthcare.tests.factories.billing import invoice_items
+from healthcare.tests.factories.encounters import create_encounter_with_lab_tests, create_lab_test
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -26,10 +29,20 @@ class TestLabTest(HealthcareTestSuite):
 		lab_template.save()
 		self.assertEqual(frappe.db.get_value("Item", lab_template.item, "disabled"), 1)
 
-		lab_template.reload()
+		lab_template.lab_test_rate += 100
+		lab_template.change_in_item = 1
+		lab_template.save()
+		self.assertEqual(frappe.db.get_value("Item", lab_template.item, "disabled"), 1)
+		self.assertEqual(
+			frappe.db.get_value(
+				"Item Price", {"item_code": lab_template.item, "valid_from": nowdate()}, "price_list_rate"
+			),
+			lab_template.lab_test_rate,
+		)
 
 		lab_template.disabled = 0
 		lab_template.save()
+		self.assertEqual(frappe.db.get_value("Item", lab_template.item, "disabled"), 0)
 
 	def test_reqd_result_lab_test_raises(self):
 		lab_template = frappe.get_doc("Lab Test Template", "_Test Lab Test - without Sample")
@@ -72,8 +85,30 @@ class TestLabTest(HealthcareTestSuite):
 		self.assertIsNotNone(sales_invoice.items[0].reference_dn)
 		self.assertIsNotNone(sales_invoice.items[1].reference_dn)
 
+	def test_a_lab_test_billed_for_another_patient_is_created_for_that_patient(self):
+		template = frappe.get_doc("Lab Test Template", "_Test Lab Test - with Sample")
+		rows = [{"item": template.item, "patient": "_Test Patient 1"}]
+		sales_invoice = invoice_items("_Test Patient", rows)
+
+		create_multiple("Sales Invoice", sales_invoice.name)
+
+		lab_test = frappe.db.get_value("Sales Invoice Item", sales_invoice.items[0].name, "reference_dn")
+		self.assertEqual(frappe.db.get_value("Lab Test", lab_test, "patient"), "_Test Patient 1")
+
+	def test_lab_tests_from_an_encounter_skip_its_revoked_order(self):
+		patient_encounter = create_encounter_with_lab_tests()
+		revoked, active = frappe.get_all(
+			"Service Request", {"order_group": patient_encounter.name}, pluck="name", order_by="name"
+		)
+		set_service_request_status(revoked, "revoked-Request Status")
+
+		create_multiple("Patient Encounter", patient_encounter.name)
+
+		self.assertFalse(frappe.db.exists("Lab Test", {"service_request": revoked}))
+		self.assertTrue(frappe.db.exists("Lab Test", {"service_request": active}))
+
 	def test_create_lab_tests_from_patient_encounter(self):
-		patient_encounter = create_patient_encounter()
+		patient_encounter = create_encounter_with_lab_tests()
 		create_multiple("Patient Encounter", patient_encounter.name)
 		patient_encounter.reload()
 		service_requests = frappe.db.get_list(
@@ -92,48 +127,6 @@ class TestLabTest(HealthcareTestSuite):
 				)
 
 
-def create_lab_test_template(test_sensitivity=0, sample_collection=1):
-	medical_department = "_Test Medical Department"
-	if frappe.db.exists("Lab Test Template", "Insulin Resistance"):
-		return frappe.get_doc("Lab Test Template", "Insulin Resistance")
-	template = frappe.new_doc("Lab Test Template")
-	template.lab_test_name = "Insulin Resistance"
-	template.lab_test_template_type = "Descriptive"
-	template.lab_test_code = "Insulin Resistance"
-	template.lab_test_group = "Services"
-	template.department = medical_department
-	template.is_billable = 1
-	template.lab_test_description = "Insulin Resistance"
-	template.lab_test_rate = 2000
-
-	for entry in ["FBS", "Insulin", "IR"]:
-		template.append(
-			"descriptive_test_templates", {"particulars": entry, "allow_blank": 1 if entry == "IR" else 0}
-		)
-
-	if test_sensitivity:
-		template.sensitivity = 1
-
-	if sample_collection:
-		template.sample = create_lab_test_sample()
-		template.sample_qty = 5.0
-
-	template.save()
-	return template
-
-
-def create_lab_test(lab_template):
-	patient = frappe.get_list("Patient", pluck="name")[0]
-	lab_test = frappe.new_doc("Lab Test")
-	lab_test.template = lab_template.name
-	lab_test.patient = patient
-	lab_test.patient_sex = "Female"
-	lab_test.company = "_Test Company"
-	lab_test.save()
-
-	return lab_test
-
-
 def create_lab_test_sample():
 	blood_sample = frappe.db.exists("Lab Test Sample", "Blood Sample")
 	if blood_sample:
@@ -148,7 +141,7 @@ def create_lab_test_sample():
 
 
 def create_sales_invoice():
-	patient = frappe.get_list("Patient", pluck="name")[0]
+	patient = "_Test Patient"
 	insulin_resistance_template = frappe.get_doc("Lab Test Template", "_Test Lab Test - Sensitivity")
 	blood_test_template = frappe.get_doc("Lab Test Template", "_Test Lab Test - with Sample")
 
@@ -180,25 +173,3 @@ def create_sales_invoice():
 
 	sales_invoice.submit()
 	return sales_invoice
-
-
-def create_patient_encounter():
-	patient = frappe.get_list("Patient", pluck="name")[0]
-	insulin_resistance_template = frappe.get_doc("Lab Test Template", "_Test Lab Test - Sensitivity")
-	blood_test_template = frappe.get_doc("Lab Test Template", "_Test Lab Test - with Sample")
-
-	patient_encounter = frappe.new_doc("Patient Encounter")
-	patient_encounter.appointment_type = "_Test Appointment Type"
-	patient_encounter.patient = patient
-	patient_encounter.practitioner = frappe.get_list("Healthcare Practitioner", pluck="name")[0]
-	patient_encounter.encounter_date = getdate()
-	patient_encounter.encounter_time = nowtime()
-
-	tests = [insulin_resistance_template, blood_test_template]
-	for entry in tests:
-		patient_encounter.append(
-			"lab_test_prescription", {"lab_test_code": entry.item, "lab_test_name": entry.lab_test_name}
-		)
-
-	patient_encounter.submit()
-	return patient_encounter

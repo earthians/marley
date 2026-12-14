@@ -7,6 +7,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
 
+from healthcare.healthcare.utils import get_default_selling_price_list
+
 
 class HealthcareServiceUnitType(Document):
 	def validate(self):
@@ -82,10 +84,12 @@ class HealthcareServiceUnitType(Document):
 		):
 			update_item(self)
 
-			item_price = frappe.db.exists("Item Price", {"item_code": self.item_code})
+			price_list_name = get_default_selling_price_list()
+			item_price = frappe.db.exists(
+				"Item Price", {"item_code": self.item_code, "price_list": price_list_name}
+			)
 
 			if not item_price:
-				price_list_name = frappe.db.get_value("Price List", {"selling": 1})
 				if self.rate:
 					make_item_price(self.item_code, price_list_name, self.rate)
 				else:
@@ -122,7 +126,7 @@ def create_item(doc):
 
 	# insert item price
 	# get item price list to insert item price
-	price_list_name = frappe.db.get_value("Price List", {"selling": 1})
+	price_list_name = get_default_selling_price_list()
 	if doc.rate:
 		make_item_price(item.name, price_list_name, doc.rate)
 		item.standard_rate = doc.rate

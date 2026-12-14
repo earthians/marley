@@ -4,16 +4,19 @@
 import frappe
 from frappe.utils.data import getdate, nowtime
 
-from healthcare.healthcare.doctype.inpatient_record.inpatient_record import schedule_inpatient
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
+	create_treatment_counselling,
+	schedule_inpatient,
+)
 from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestTreatmentCounselling(HealthcareTestSuite):
 	def test_insert_treatment_counselling(self):
-		frappe.db.sql("""delete from `tabTreatment Counselling`""")
+		frappe.db.delete("Treatment Counselling")
 
 		treatment_plan_template = frappe.get_doc("Treatment Plan Template", "COVID19")
-		patient = frappe.get_list("Patient", pluck="name")[0]
+		patient = "_Test Patient"
 		encounter = create_patient_encounter(patient)
 		admission_order = {
 			"patient": patient,
@@ -52,12 +55,29 @@ class TestTreatmentCounselling(HealthcareTestSuite):
 			),
 		)
 
+	def test_order_sets_only_admission_fields(self):
+		encounter = create_patient_encounter("_Test Patient")
+		order = {
+			"patient": "_Test Patient",
+			"admission_encounter": encounter.name,
+			"company": encounter.company,
+			"treatment_plan_template": "COVID19",
+			"admission_ordered_for": getdate(),
+			"amended_from": "Not A Counselling",
+			"outstanding_amount": -1,
+		}
+		create_treatment_counselling(order)
+
+		counselling = frappe.get_doc("Treatment Counselling", {"admission_encounter": encounter.name})
+		self.assertIsNone(counselling.amended_from)
+		self.assertEqual(counselling.outstanding_amount, counselling.amount)
+
 
 def create_patient_encounter(patient):
 	patient_encounter = frappe.new_doc("Patient Encounter")
 	patient_encounter.appointment_type = "_Test Appointment Type"
 	patient_encounter.patient = patient
-	patient_encounter.practitioner = frappe.get_list("Healthcare Practitioner", pluck="name")[0]
+	patient_encounter.practitioner = "_Test Healthcare Practitioner 2"
 	patient_encounter.encounter_date = getdate()
 	patient_encounter.encounter_time = nowtime()
 	patient_encounter.submit()

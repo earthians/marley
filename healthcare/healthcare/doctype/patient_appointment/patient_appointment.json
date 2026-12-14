@@ -106,6 +106,7 @@
   },
   {
    "fetch_from": "appointment_type.default_duration",
+   "fetch_if_empty": 1,
    "fieldname": "duration",
    "fieldtype": "Int",
    "in_filter": 1,
@@ -584,7 +585,7 @@
    "link_fieldname": "reference_name"
   }
  ],
- "modified": "2026-06-26 18:11:41.318190",
+ "modified": "2026-12-07 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Patient Appointment",

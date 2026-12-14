@@ -16,11 +16,14 @@
   "collect_registration_fee",
   "registration_item",
   "registration_fee",
+  "allow_zero_rate_billing",
   "show_payment_popup",
   "enable_free_follow_ups",
   "max_visits",
   "valid_days",
   "apply_free_follow_ups_on_encounters",
+  "exclude_holidays_from_validity",
+  "use_company_holiday_list",
   "medication_alerts_section",
   "enable_medication_alerts",
   "contraindicated_alert_action",
@@ -43,6 +46,9 @@
   "auto_schedule_medication_doses",
   "medication_dose_lead_time",
   "manage_inpatient_medication_stock",
+  "procedure_safety_section",
+  "enable_procedure_safety_check",
+  "procedure_safety_questions",
   "laboratory_tab",
   "sb_lab_settings",
   "create_lab_test_on_si_submit",
@@ -132,6 +138,22 @@
    "fieldname": "apply_free_follow_ups_on_encounters",
    "fieldtype": "Check",
    "label": "Apply Free Follow-ups on Encounters"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.enable_free_follow_ups == 1",
+   "description": "Holidays of the practitioner's Holiday List (HRMS) do not count towards the valid days",
+   "fieldname": "exclude_holidays_from_validity",
+   "fieldtype": "Check",
+   "label": "Exclude Holidays from Validity"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.enable_free_follow_ups == 1 && doc.exclude_holidays_from_validity == 1",
+   "description": "Use the Default Holiday List of the practitioner's Employee company instead of the Employee's own list",
+   "fieldname": "use_company_holiday_list",
+   "fieldtype": "Check",
+   "label": "Use Company Holiday List"
   },
   {
    "description": "You can configure default Items for billing consultation charges, procedure consumption items and inpatient visits",
@@ -274,6 +296,13 @@
    "fieldname": "show_payment_popup",
    "fieldtype": "Check",
    "label": "Show Payment Prompt in Appointment"
+  },
+  {
+   "default": "0",
+   "description": "Accept a consulting charge of zero as a free consultation and bill it at zero rate. A zero charge set with a service item on the Practitioner overrides the Appointment Type charge. Leave the item empty to use the Appointment Type charge.",
+   "fieldname": "allow_zero_rate_billing",
+   "fieldtype": "Check",
+   "label": "Allow Zero Rate Billing"
   },
   {
    "default": "0",
@@ -620,11 +649,31 @@
    "fieldname": "manage_inpatient_medication_stock",
    "fieldtype": "Check",
    "label": "Manage Inpatient Medication Stock at the Bed"
+  },
+  {
+   "fieldname": "procedure_safety_section",
+   "fieldtype": "Section Break",
+   "label": "Procedure Safety Check"
+  },
+  {
+   "default": "0",
+   "description": "Ask the safety questions before a Clinical Procedure can start",
+   "fieldname": "enable_procedure_safety_check",
+   "fieldtype": "Check",
+   "label": "Enable Procedure Safety Check"
+  },
+  {
+   "depends_on": "eval:doc.enable_procedure_safety_check",
+   "description": "Asked before every procedure. Add procedure-specific questions in the Clinical Procedure Template",
+   "fieldname": "procedure_safety_questions",
+   "fieldtype": "Table",
+   "label": "Safety Questions",
+   "options": "Procedure Safety Question"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-09-17 15:11:28.071790",
+ "modified": "2026-12-03 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Healthcare Settings",
