@@ -8,7 +8,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
-from frappe.utils import cint
+from frappe.query_builder import Order
+from frappe.utils import cint, today
 
 from healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedure_template import (
 	make_item_price,
@@ -18,11 +19,24 @@ from healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedur
 class TherapyType(Document):
 	def before_insert(self):
 		if self.link_existing_item and self.item and not self.rate:
-			price_list = frappe.db.get_all(
-				"Item Price", {"item_code": self.item}, ["price_list_rate"], order_by="valid_from desc"
+			selling_price_list = frappe.db.get_single_value(
+				"Selling Settings", "selling_price_list"
+			) or frappe.db.get_value("Price List", {"selling": 1})
+			ItemPrice = frappe.qb.DocType("Item Price")
+			price = (
+				frappe.qb.from_(ItemPrice)
+				.select(ItemPrice.price_list_rate)
+				.where(
+					(ItemPrice.item_code == self.item)
+					& (ItemPrice.price_list == selling_price_list)
+					& (ItemPrice.valid_from.isnull() | (ItemPrice.valid_from <= today()))
+				)
+				.orderby(ItemPrice.valid_from, order=Order.desc)
+				.limit(1)
+				.run()
 			)
-			if price_list:
-				self.rate = price_list[0].get("price_list_rate")
+			if price:
+				self.rate = price[0][0]
 
 	def validate(self):
 		self.enable_disable_item()
