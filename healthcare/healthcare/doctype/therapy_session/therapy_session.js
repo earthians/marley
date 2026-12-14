@@ -163,6 +163,23 @@ frappe.ui.form.on("Therapy Session", {
 		}
 	},
 
+	practitioner: function (frm) {
+		if (frm.applying_appointment_defaults) return;
+
+		const { practitioner, department } = frm.doc;
+		if (!practitioner) {
+			return frm.set_value("department", "");
+		}
+
+		return frappe.db
+			.get_value("Healthcare Practitioner", practitioner, "department")
+			.then(({ message }) => {
+				if (frm.doc.practitioner === practitioner && frm.doc.department === department) {
+					return frm.set_value("department", message?.department || "");
+				}
+			});
+	},
+
 	appointment: function (frm) {
 		if (frm.doc.appointment) {
 			frappe.call({
@@ -184,7 +201,10 @@ frappe.ui.form.on("Therapy Session", {
 						company: data.message.company,
 						duration: data.message.duration,
 					};
-					frm.set_value(values);
+					frm.applying_appointment_defaults = true;
+					return frm.set_value(values).finally(() => {
+						frm.applying_appointment_defaults = false;
+					});
 				},
 			});
 		}
