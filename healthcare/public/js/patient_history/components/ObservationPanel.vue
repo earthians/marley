@@ -38,8 +38,8 @@ function isOtherDay(row) {
 						filtered
 							? __("{0} abnormal", [rows.length])
 							: rows.length === 1
-								? __("1 test")
-								: __("{0} tests", [rows.length])
+							  ? __("1 test")
+							  : __("{0} tests", [rows.length])
 					}}</template
 				></span
 			>

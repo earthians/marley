@@ -134,7 +134,9 @@ def _get_context(roots, observations):
 		},
 		received={
 			row.name: row.received_time
-			for row in _get_rows("Specimen", {row.specimen for row in observations}, ["name", "received_time"])
+			for row in _get_rows(
+				"Specimen", {row.specimen for row in observations}, ["name", "received_time"]
+			)
 		},
 		collections={
 			row.name: row
@@ -441,7 +443,8 @@ def _get_bounds(band):
 			return threshold, None
 		return None, None
 	return tuple(
-		parse_number(bound)[1] if has_value(bound) else None for bound in (band.reference_from, band.reference_to)
+		parse_number(bound)[1] if has_value(bound) else None
+		for bound in (band.reference_from, band.reference_to)
 	)
 
 
