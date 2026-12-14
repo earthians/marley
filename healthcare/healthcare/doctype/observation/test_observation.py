@@ -144,6 +144,57 @@ class TestObservation(HealthcareTestSuite):
 				sample_filters = {"reference_doc": "Sales Invoice", "reference_name": invoice.name}
 				self.assertFalse(frappe.db.exists("Sample Collection", sample_filters))
 
+	def test_rejecting_a_directly_billed_imaging_observation_keeps_its_invoice(self):
+		self.enable_observation_on_invoice_submit()
+		patient = self.get_test_patient()
+		template = frappe.new_doc(
+			"Observation Template",
+			observation="_Test Imaging Correction",
+			item_code="_Test Imaging Correction",
+			observation_category="Imaging",
+			permitted_data_type="Text",
+			item_group="Services",
+			is_billable=1,
+			rate=300,
+		).insert()
+		observation = frappe.new_doc(
+			"Observation",
+			observation_template=template.name,
+			patient=patient,
+			company="_Test Company",
+			result="<p>Original findings</p>",
+		).insert()
+		set_observation_status(observation.name, "Approved")
+		invoice = bill_observation(observation)
+		report = get_invoice_report(invoice.name)
+		total = invoice.grand_total
+
+		set_observation_status(observation.name, "Rejected", "Correct the findings")
+
+		self.assertEqual(observation.reload().docstatus, 2)
+		self.assertEqual(observation.disapproval_reason, "Correct the findings")
+		self.assertEqual((invoice.reload().docstatus, invoice.grand_total), (1, total))
+		[replacement] = get_root_observations(report)
+		self.assertEqual((replacement.docstatus, replacement.amended_from), (0, observation.name))
+		self.assertTrue(replacement.invoiced)
+		self.assertEqual(invoice.items[0].reference_dn, replacement.name)
+		self.assertEqual(frappe.db.get_value("Diagnostic Report", report, "status"), "Open")
+
+		corrected = frappe.get_doc("Observation", replacement.name)
+		corrected.result = "<p>Corrected findings</p>"
+		corrected.save()
+		set_observation_status(corrected.name, "Approved")
+		self.assertEqual(frappe.db.get_value("Diagnostic Report", report, "status"), "Approved")
+
+		credit_note = make_sales_return(invoice.name)
+		credit_note.submit()
+		self.assertFalse(corrected.reload().invoiced)
+		credit_note.cancel()
+		self.assertTrue(corrected.reload().invoiced)
+		invoice.reload().cancel()
+		self.assertFalse(corrected.reload().invoiced)
+		self.assertFalse(corrected.sales_invoice)
+
 	def test_cancelling_the_invoice_of_a_billed_result_gives_it_back_to_billing(self):
 		self.enable_observation_on_invoice_submit()
 		observation = self.create_lab_observation("_Test Patient", "_Test Observation without Sample", "100")
