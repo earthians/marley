@@ -75,19 +75,22 @@ frappe.ui.form.on("Therapy Type", {
 					});
 				});
 
-			if (!frm.doc.rate) {
+			let rate_is_auto_filled =
+				!frm.doc.rate || frm.doc.rate === frm.__therapy_type_auto_rate;
+			if (rate_is_auto_filled) {
 				frappe
 					.call({
 						method: "healthcare.healthcare.doctype.therapy_type.therapy_type.get_item_rate",
 						args: { item: requested_item },
 					})
 					.then(r => {
+						if (frm.doc.item !== requested_item) return;
 						if (
-							frm.doc.item === requested_item &&
-							!frm.doc.rate &&
-							r.message
+							!frm.doc.rate ||
+							frm.doc.rate === frm.__therapy_type_auto_rate
 						) {
-							frm.set_value("rate", r.message);
+							frm.__therapy_type_auto_rate = r.message || null;
+							frm.set_value("rate", r.message || null);
 						}
 					});
 			}
