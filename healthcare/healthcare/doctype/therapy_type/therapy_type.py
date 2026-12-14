@@ -17,7 +17,7 @@ from healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedur
 
 class TherapyType(Document):
 	def before_insert(self):
-		if self.link_existing_item and self.item:
+		if self.link_existing_item and self.item and not self.rate:
 			price_list = frappe.db.get_all(
 				"Item Price", {"item_code": self.item}, ["price_list_rate"], order_by="valid_from desc"
 			)
