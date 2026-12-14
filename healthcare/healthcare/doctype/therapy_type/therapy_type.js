@@ -57,18 +57,21 @@ frappe.ui.form.on("Therapy Type", {
 			frm.set_value("item_code", "");
 		} else {
 			frm.set_value("item", "");
+			frm.set_value("item_code", "");
 		}
 	},
 
 	item: function (frm) {
-		if (frm.doc.item) {
+		let requested_item = frm.doc.item;
+		if (requested_item) {
 			frappe.db
-				.get_value("Item", frm.doc.item, ["item_group", "item_name"])
+				.get_value("Item", requested_item, ["item_group", "item_name"])
 				.then(r => {
+					if (frm.doc.item !== requested_item) return;
 					frm.set_value({
 						item_group: r.message.item_group,
 						item_name: r.message.item_name,
-						item_code: frm.doc.item,
+						item_code: requested_item,
 					});
 				});
 		}
