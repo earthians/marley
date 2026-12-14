@@ -74,6 +74,23 @@ frappe.ui.form.on("Therapy Type", {
 						item_code: requested_item,
 					});
 				});
+
+			if (!frm.doc.rate) {
+				frappe
+					.call({
+						method: "healthcare.healthcare.doctype.therapy_type.therapy_type.get_item_rate",
+						args: { item: requested_item },
+					})
+					.then(r => {
+						if (
+							frm.doc.item === requested_item &&
+							!frm.doc.rate &&
+							r.message
+						) {
+							frm.set_value("rate", r.message);
+						}
+					});
+			}
 		}
 	},
 });
