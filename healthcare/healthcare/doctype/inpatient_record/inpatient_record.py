@@ -675,7 +675,9 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 	):
 		return
 
-	if frappe.get_cached_value("Healthcare Service Unit", service_unit, "occupancy_status") != "Vacant":
+	# Keep the vacancy check and the subsequent occupancy update in the same row lock.
+	status = frappe.db.get_value("Healthcare Service Unit", service_unit, "occupancy_status", for_update=True)
+	if status != "Vacant":
 		frappe.throw(
 			_(
 				"The selected Service Unit <strong>{0}</strong> is already occupied. Please choose a vacant Service Unit."
