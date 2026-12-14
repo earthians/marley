@@ -31,5 +31,5 @@ jobs:
           run: |
             bash ${GITHUB_WORKSPACE}/.github/helper/update_pot_file.sh
           env:
-            GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+            GH_TOKEN: ${{ secrets.EARTHIANS_BOT_TOKEN }}
             BASE_BRANCH: ${{ matrix.branch }}
