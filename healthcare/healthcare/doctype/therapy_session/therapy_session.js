@@ -171,10 +171,13 @@ frappe.ui.form.on("Therapy Session", {
 			return frm.set_value("department", "");
 		}
 
+		const request = Symbol();
+		frm.practitioner_department_request = request;
 		return frappe.db
 			.get_value("Healthcare Practitioner", practitioner, "department")
 			.then(({ message }) => {
 				if (
+					frm.practitioner_department_request === request &&
 					frm.doc.practitioner === practitioner &&
 					frm.doc.department === department
 				) {
@@ -214,6 +217,7 @@ frappe.ui.form.on("Therapy Session", {
 	},
 
 	therapy_type: function (frm) {
+		frm.practitioner_department_request = null;
 		if (frm.doc.therapy_type) {
 			frappe.call({
 				method: "frappe.client.get",
