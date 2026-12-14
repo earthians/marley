@@ -174,7 +174,10 @@ frappe.ui.form.on("Therapy Session", {
 		return frappe.db
 			.get_value("Healthcare Practitioner", practitioner, "department")
 			.then(({ message }) => {
-				if (frm.doc.practitioner === practitioner && frm.doc.department === department) {
+				if (
+					frm.doc.practitioner === practitioner &&
+					frm.doc.department === department
+				) {
 					return frm.set_value("department", message?.department || "");
 				}
 			});
