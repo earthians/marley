@@ -10,6 +10,8 @@ from html import unescape
 import frappe
 from frappe.utils import cint, flt, get_datetime, get_time, getdate, strip_html_tags
 
+from healthcare.healthcare.page.patient_history.observation_results import get_observation_results
+
 
 def _clean_text(value, max_length=160):
 	if value in (None, ""):
@@ -229,6 +231,14 @@ def get_feed(
 		for field in ("subject", "summary", "practitioner_name", "department", "result_flag"):
 			if record.get(field):
 				record[field] = _clean_text(record[field])
+
+	observations = get_observation_results(
+		[record.reference_name for record in result if record.reference_doctype == "Observation"]
+	)
+	for record in result:
+		if record.reference_doctype == "Observation" and record.reference_name in observations:
+			record["observation"] = observations[record.reference_name]
+
 	result.sort(
 		key=lambda row: (
 			get_datetime(row.communication_date) if row.get("communication_date") else datetime.min,

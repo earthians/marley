@@ -1,4 +1,5 @@
 <script setup>
+import OpenDocumentButton from "./OpenDocumentButton.vue";
 import { ref, watch } from "vue";
 import RecordBody from "./RecordBody.vue";
 const props = defineProps({
@@ -183,13 +184,7 @@ function openDocument() {
 							stroke-linejoin="round"
 						/>
 					</svg></button
-				><button
-					type="button"
-					class="btn btn-default btn-xs ph-open-document"
-					@click="openDocument"
-				>
-					{{ __("Open Document") }}
-				</button>
+				><OpenDocumentButton @click="openDocument" />
 			</footer>
 		</div>
 	</article>

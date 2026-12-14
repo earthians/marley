@@ -1,4 +1,5 @@
 <script setup>
+import ObservationRecord from "./ObservationRecord.vue";
 import TimelineRecord from "./TimelineRecord.vue";
 const props = defineProps({
 	groups: { type: Array, default: () => [] },
@@ -28,12 +29,13 @@ const props = defineProps({
 					>
 				</strong>
 			</div>
-			<TimelineRecord
+			<template
 				v-for="record in group.records"
 				:key="record.name || record.reference_name"
-				:record="record"
-				:api="api"
-			/>
+			>
+				<ObservationRecord v-if="record.observation" :record="record" />
+				<TimelineRecord v-else :record="record" :api="api" />
+			</template>
 		</div>
 	</div>
 </template>

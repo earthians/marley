@@ -398,9 +398,6 @@ function seriesColor(index) {
 			<p class="ph-chart-empty-title">
 				{{ __("No readings in the selected range") }}
 			</p>
-			<p class="ph-chart-empty-text">
-				{{ __("This patient has no vital signs recorded in this period.") }}
-			</p>
 			<button
 				type="button"
 				class="btn btn-default btn-sm ph-chart-empty-action"

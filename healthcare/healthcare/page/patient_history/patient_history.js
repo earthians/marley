@@ -27,7 +27,7 @@ frappe.pages["patient_history"].on_page_load = function (wrapper) {
 		stylesheet.id = "patient-history-vue-css";
 		stylesheet.rel = "stylesheet";
 		stylesheet.href =
-			"/assets/healthcare/patient_history/patient_history.css?v=20261120-3";
+			"/assets/healthcare/patient_history/patient_history.css?v=20261214-2";
 		document.head.appendChild(stylesheet);
 	}
 

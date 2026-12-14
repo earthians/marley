@@ -4,6 +4,7 @@ import { api } from "./api";
 import { auditPatientHistoryOverflow } from "./utils/audit-overflow";
 import "../../../../healthcare/healthcare/page/patient_history/patient_history.css";
 import "./styles.css";
+import "./observation.css";
 
 let app;
 let context;
