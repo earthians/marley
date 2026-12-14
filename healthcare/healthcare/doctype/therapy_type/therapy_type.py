@@ -16,11 +16,22 @@ from healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedur
 
 
 class TherapyType(Document):
+	def before_insert(self):
+		if self.link_existing_item and self.item:
+			price_list = frappe.db.get_all(
+				"Item Price", {"item_code": self.item}, ["price_list_rate"], order_by="valid_from desc"
+			)
+			if price_list:
+				self.rate = price_list[0].get("price_list_rate")
+
 	def validate(self):
 		self.enable_disable_item()
 
 	def after_insert(self):
-		create_item_from_therapy(self)
+		if not self.link_existing_item:
+			create_item_from_therapy(self)
+		elif self.rate and not frappe.db.exists("Item Price", {"item_code": self.item}):
+			make_item_price(self.item, self.rate)
 
 	def on_update(self):
 		doc_before_save = self.get_doc_before_save()
@@ -63,7 +74,7 @@ class TherapyType(Document):
 				else:
 					make_item_price(self.item, self.rate)
 
-		elif not self.is_billable and self.item:
+		elif not self.is_billable and self.item and not self.link_existing_item:
 			frappe.db.set_value("Item", self.item, "disabled", 1)
 
 	@frappe.whitelist()

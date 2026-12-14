@@ -36,11 +36,42 @@ frappe.ui.form.on("Therapy Type", {
 				},
 			};
 		});
+
+		frm.set_query("item", function () {
+			return {
+				filters: {
+					disabled: false,
+					is_stock_item: false,
+				},
+			};
+		});
 	},
 
 	therapy_type: function (frm) {
 		if (!frm.doc.item_code) frm.set_value("item_code", frm.doc.therapy_type);
 		if (!frm.doc.description) frm.set_value("description", frm.doc.therapy_type);
+	},
+
+	link_existing_item: function (frm) {
+		if (frm.doc.link_existing_item) {
+			frm.set_value("item_code", "");
+		} else {
+			frm.set_value("item", "");
+		}
+	},
+
+	item: function (frm) {
+		if (frm.doc.item) {
+			frappe.db
+				.get_value("Item", frm.doc.item, ["item_group", "item_name"])
+				.then(r => {
+					frm.set_value({
+						item_group: r.message.item_group,
+						item_name: r.message.item_name,
+						item_code: frm.doc.item,
+					});
+				});
+		}
 	},
 });
 
