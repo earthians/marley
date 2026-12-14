@@ -23,4 +23,10 @@ describe("format", () => {
 		expect(formatAge("2026-12-09", now)).toBe("5 d");
 		expect(formatAge("", now)).toBe("");
 	});
+	it("never shows negative days for month-end births", () => {
+		expect(formatAge("2026-01-31", new Date(2026, 2, 1))).toBe("1 mo 1 d");
+		expect(formatAge("2026-01-31", new Date(2026, 1, 28))).toBe("28 d");
+		expect(formatAge("2024-01-31", new Date(2024, 2, 1))).toBe("1 mo 1 d");
+		expect(formatAge("2026-03-31", new Date(2026, 4, 1))).toBe("1 mo 1 d");
+	});
 });

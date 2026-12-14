@@ -34,7 +34,8 @@ export function formatAge(dob, today = new Date()) {
 	if (today.getDate() < day) months -= 1;
 	if (months < 0) return "";
 	if (months >= 12) return `${Math.floor(months / 12)} ${__("yrs")}`;
-	const anchor = new Date(year, month - 1 + months, day);
+	const lastDay = new Date(year, month + months, 0).getDate();
+	const anchor = new Date(year, month - 1 + months, Math.min(day, lastDay));
 	const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 	const days = Math.round((start - anchor) / 86400000);
 	const parts = [];
