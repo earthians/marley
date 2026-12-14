@@ -15,7 +15,8 @@
   "default_duration",
   "healthcare_service_unit",
   "nursing_checklist_template",
-  "item_details_section",
+  "billing_tab",
+  "link_existing_item",
   "item",
   "item_code",
   "item_name",
@@ -85,35 +86,48 @@
    "label": "Disabled"
   },
   {
-   "fieldname": "item_details_section",
-   "fieldtype": "Section Break",
-   "label": "Item Details"
+   "fieldname": "billing_tab",
+   "fieldtype": "Tab Break",
+   "label": "Billing"
   },
   {
+   "default": "0",
+   "depends_on": "eval: doc.__islocal",
+   "fieldname": "link_existing_item",
+   "fieldtype": "Check",
+   "label": "Link existing Item"
+  },
+  {
+   "depends_on": "eval: !doc.__islocal || doc.link_existing_item",
    "fieldname": "item",
    "fieldtype": "Link",
    "label": "Item",
+   "mandatory_depends_on": "eval:doc.link_existing_item",
+   "no_copy": 1,
    "options": "Item",
-   "read_only": 1
+   "read_only_depends_on": "eval: !doc.__islocal"
   },
   {
+   "depends_on": "eval:!doc.link_existing_item || !doc.__islocal",
    "fieldname": "item_code",
    "fieldtype": "Data",
    "label": "Item Code",
-   "reqd": 1,
-   "set_only_once": 1
+   "mandatory_depends_on": "eval:!doc.link_existing_item",
+   "read_only_depends_on": "eval: !doc.__islocal"
   },
   {
    "fieldname": "item_group",
    "fieldtype": "Link",
    "label": "Item Group",
    "options": "Item Group",
+   "read_only_depends_on": "eval:doc.link_existing_item",
    "reqd": 1
   },
   {
    "fieldname": "item_name",
    "fieldtype": "Data",
    "label": "Item Name",
+   "read_only_depends_on": "eval:doc.link_existing_item",
    "reqd": 1
   },
   {
@@ -213,7 +227,7 @@
   }
  ],
  "links": [],
- "modified": "2025-12-25 09:36:44.519666",
+ "modified": "2026-12-14 06:59:04.396043",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Therapy Type",
