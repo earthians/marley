@@ -854,9 +854,17 @@ let has_automatic_billables = function (frm) {
 };
 
 let add_generate_billables_button = function (frm) {
-	frm.add_custom_button(__("Generate Billables"), function () {
+	const label = __("Generate Billables");
+	const disabled = !has_automatic_billables(frm);
+
+	frm.add_custom_button(label, function () {
 		generate_billables(frm);
-	}).prop("disabled", !has_automatic_billables(frm));
+	}).prop("disabled", disabled);
+
+	frm.page.menu
+		.find(`.menu-item-label[data-label="${encodeURIComponent(label)}"]`)
+		.closest("a")
+		.toggleClass("disabled", disabled);
 };
 
 var generate_billables = function (frm) {
