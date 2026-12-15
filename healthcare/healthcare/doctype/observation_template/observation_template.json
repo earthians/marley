@@ -49,12 +49,12 @@
   "medical_codes_tab",
   "codification_table",
   "billing_tab",
-  "is_billable",
   "link_existing_item",
   "item",
   "item_code",
   "item_group",
   "column_break_tktn",
+  "is_billable",
   "rate",
   "change_in_item",
   "consumables_tab",
@@ -286,7 +286,7 @@
    "label": "Link Existing Item"
   },
   {
-   "depends_on": "eval: (!doc.__islocal || doc.link_existing_item) && doc.is_billable;",
+   "depends_on": "eval: !doc.__islocal || doc.link_existing_item;",
    "fieldname": "item",
    "fieldtype": "Link",
    "label": "Item",
@@ -302,11 +302,17 @@
   },
   {
    "default": "0",
-   "depends_on": "eval:!doc.link_existing_item || !doc.__islocal;",
    "fieldname": "is_billable",
    "fieldtype": "Check",
    "label": "Is Billable",
    "search_index": 1
+  },
+  {
+   "depends_on": "eval:doc.is_billable",
+   "fieldname": "rate",
+   "fieldtype": "Currency",
+   "label": "Rate",
+   "mandatory_depends_on": "eval:doc.is_billable;"
   },
   {
    "default": "0",
@@ -316,13 +322,6 @@
    "label": "Change In Item"
   },
   {
-   "depends_on": "eval:doc.is_billable && (!doc.link_existing_item || !doc.__islocal)",
-   "fieldname": "rate",
-   "fieldtype": "Currency",
-   "label": "Rate"
-  },
-  {
-   "depends_on": "eval:doc.is_billable;",
    "fieldname": "item_group",
    "fieldtype": "Link",
    "label": "Item Group",
@@ -331,7 +330,7 @@
    "read_only_depends_on": "eval:doc.link_existing_item"
   },
   {
-   "depends_on": "eval:doc.is_billable;",
+   "depends_on": "eval:!doc.link_existing_item || !doc.__islocal;",
    "fieldname": "item_code",
    "fieldtype": "Data",
    "label": "Item Code"
@@ -423,7 +422,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-20 23:21:24.585279",
+ "modified": "2026-12-14 13:03:12.774647",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Observation Template",
