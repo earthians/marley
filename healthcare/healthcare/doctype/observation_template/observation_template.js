@@ -1,6 +1,31 @@
 // Copyright (c) 2023, healthcare and contributors
 // For license information, please see license.txt
 
+let fetch_item_rate = function (frm) {
+	let requested_item = frm.doc.item;
+	if (!requested_item) return;
+
+	let rate_is_auto_filled =
+		!frm.doc.rate || frm.doc.rate === frm.__observation_template_auto_rate;
+	if (frm.doc.is_billable && rate_is_auto_filled) {
+		frappe
+			.call({
+				method: "healthcare.healthcare.doctype.observation_template.observation_template.get_item_rate",
+				args: { item: requested_item },
+			})
+			.then(r => {
+				if (frm.doc.item !== requested_item) return;
+				if (
+					!frm.doc.rate ||
+					frm.doc.rate === frm.__observation_template_auto_rate
+				) {
+					frm.__observation_template_auto_rate = r.message || null;
+					frm.set_value("rate", r.message || null);
+				}
+			});
+	}
+};
+
 frappe.ui.form.on("Observation Template", {
 	setup: function (frm) {
 		if (frappe.meta.has_field(frm.doc.doctype, "gst_hsn_code")) {
@@ -10,6 +35,33 @@ frappe.ui.form.on("Observation Template", {
 
 	onload: function (frm) {
 		set_select_field_options(frm);
+	},
+
+	link_existing_item: function (frm) {
+		if (frm.doc.link_existing_item) {
+			frm.set_value("item_code", "");
+		} else {
+			frm.set_value("item", "");
+			frm.set_value("item_code", "");
+		}
+	},
+
+	item: function (frm) {
+		let requested_item = frm.doc.item;
+		if (requested_item) {
+			frappe.db.get_value("Item", requested_item, ["item_group"]).then(r => {
+				if (frm.doc.item !== requested_item) return;
+				frm.set_value({
+					item_group: r.message.item_group,
+					item_code: requested_item,
+				});
+			});
+		}
+		fetch_item_rate(frm);
+	},
+
+	is_billable: function (frm) {
+		fetch_item_rate(frm);
 	},
 
 	observation: function (frm) {
