@@ -8,7 +8,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.rename_doc import rename_doc
-from frappe.utils import cint
+from frappe.query_builder import Order
+from frappe.utils import cint, today
 
 from healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedure_template import (
 	make_item_price,
@@ -16,11 +17,22 @@ from healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedur
 
 
 class TherapyType(Document):
+	def before_insert(self):
+		if self.link_existing_item and self.item and not self.rate:
+			rate = get_valid_item_rate(self.item, get_selling_price_list())
+			if rate:
+				self.rate = rate
+
 	def validate(self):
 		self.enable_disable_item()
 
 	def after_insert(self):
-		create_item_from_therapy(self)
+		if not self.link_existing_item:
+			create_item_from_therapy(self)
+		elif self.rate and not frappe.db.exists(
+			"Item Price", {"item_code": self.item, "price_list": get_selling_price_list()}
+		):
+			make_item_price(self.item, self.rate)
 
 	def on_update(self):
 		doc_before_save = self.get_doc_before_save()
@@ -63,7 +75,7 @@ class TherapyType(Document):
 				else:
 					make_item_price(self.item, self.rate)
 
-		elif not self.is_billable and self.item:
+		elif not self.is_billable and self.item and not self.link_existing_item:
 			frappe.db.set_value("Item", self.item, "disabled", 1)
 
 	@frappe.whitelist()
@@ -142,3 +154,31 @@ def change_item_code_from_therapy(item_code: str, doc: str) -> None:
 		rename_doc("Item", item, item_code, ignore_permissions=True)
 		frappe.db.set_value("Therapy Type", doc.name, "item_code", item_code)
 	return
+
+
+def get_selling_price_list():
+	return frappe.db.get_single_value("Selling Settings", "selling_price_list") or frappe.db.get_value(
+		"Price List", {"selling": 1}
+	)
+
+
+def get_valid_item_rate(item, price_list):
+	ItemPrice = frappe.qb.DocType("Item Price")
+	price = (
+		frappe.qb.from_(ItemPrice)
+		.select(ItemPrice.price_list_rate)
+		.where(
+			(ItemPrice.item_code == item)
+			& (ItemPrice.price_list == price_list)
+			& (ItemPrice.valid_from.isnull() | (ItemPrice.valid_from <= today()))
+		)
+		.orderby(ItemPrice.valid_from, order=Order.desc)
+		.limit(1)
+		.run()
+	)
+	return price[0][0] if price else None
+
+
+@frappe.whitelist()
+def get_item_rate(item: str):
+	return get_valid_item_rate(item, get_selling_price_list())

@@ -10,15 +10,37 @@ from healthcare.healthcare.doctype.clinical_procedure_template.clinical_procedur
 	update_item_and_item_price,
 )
 from healthcare.healthcare.doctype.observation.observation_consumables import set_consumable_uom
+from healthcare.healthcare.doctype.therapy_type.therapy_type import (
+	get_selling_price_list,
+	get_valid_item_rate,
+)
 
 # Stages whose items are issued by the Sample Collection, not the Observation.
 COLLECTION_STAGES = ("Specimen", "Sample Collection")
 
 
+@frappe.whitelist()
+def get_item_rate(item: str):
+	return get_valid_item_rate(item, get_selling_price_list())
+
+
 class ObservationTemplate(Document):
+	def before_insert(self):
+		if self.link_existing_item and self.item and self.is_billable and not self.rate:
+			rate = get_valid_item_rate(self.item, get_selling_price_list())
+			if rate:
+				self.rate = rate
+
 	def after_insert(self):
 		if not self.item and not self.link_existing_item:
 			create_item_from_template(self)
+		elif (
+			self.link_existing_item
+			and self.is_billable
+			and self.rate
+			and get_valid_item_rate(self.item, get_selling_price_list()) is None
+		):
+			make_item_price(self.item, self.rate)
 
 	def on_update(self):
 		doc_before_save = self.get_doc_before_save()

@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
-from frappe.utils import get_datetime, getdate
+from frappe.utils import add_to_date, get_datetime, getdate
 
 from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy import get_unbilled_qty
 from healthcare.healthcare.doctype.inpatient_occupancy.legacy_rent import set_billed_qty
@@ -13,6 +13,7 @@ from healthcare.healthcare.doctype.inpatient_occupancy.rent_invoice import (
 )
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	discharge_patient,
+	get_claim_qty,
 	get_pending_invoices,
 	patient_leave_service_unit,
 	schedule_discharge,
@@ -30,7 +31,10 @@ from healthcare.healthcare.doctype.treatment_counselling.test_treatment_counsell
 	create_patient_encounter,
 )
 from healthcare.healthcare.utils import get_inpatient_services_to_invoice, set_invoiced
-from healthcare.patches.v16_0 import set_billed_qty_on_inpatient_occupancy
+from healthcare.patches.v16_0 import (
+	check_out_beds_left_by_a_transfer,
+	set_billed_qty_on_inpatient_occupancy,
+)
 from healthcare.patches.v16_0.set_billed_qty_on_inpatient_occupancy import (
 	delete_uninvoiced_legacy_rent_rows,
 )
@@ -102,6 +106,139 @@ class TestInpatientRent(HealthcareTestSuite):
 
 		self.assertEqual(1, get_unbilled_qty(short_stay, unit_type))
 		self.assertEqual(0.25, get_unbilled_qty(long_stay, unit_type))
+
+	def test_a_transfer_checks_the_patient_out_of_the_bed_left_behind(self):
+		self.bill_rent_by_pull()
+		other_unit = "_Test HSU - OT - _TC"
+		frappe.db.set_value("Healthcare Service Unit", other_unit, "occupancy_status", "Vacant")
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			bed = record.inpatient_occupancies[0].service_unit
+			transfer_patient(record, other_unit, "2026-11-11 08:00:00")
+			self.assertEqual([1], rent_to_bill(record))
+
+		self.assertEqual(
+			(1, get_datetime("2026-11-11 08:00:00")),
+			frappe.db.get_value(
+				"Inpatient Occupancy", record.inpatient_occupancies[0].name, ["left", "check_out"]
+			),
+		)
+		self.assertEqual("Vacant", frappe.db.get_value("Healthcare Service Unit", bed, "occupancy_status"))
+
+	def test_the_upgrade_checks_out_a_bed_an_old_transfer_left_open(self):
+		self.bill_rent_by_pull()
+		other_unit = "_Test HSU - OT - _TC"
+		frappe.db.set_value("Healthcare Service Unit", other_unit, "occupancy_status", "Vacant")
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			stay = record.inpatient_occupancies[0]
+			transfer_patient(record, other_unit, "2026-11-11 08:00:00")
+			# An old transfer left the stay without a check out and the bed occupied.
+			frappe.db.set_value("Inpatient Occupancy", stay.name, "check_out", None)
+			frappe.db.set_value("Healthcare Service Unit", stay.service_unit, "occupancy_status", "Occupied")
+			self.assertEqual([3], rent_to_bill(record))
+
+			check_out_beds_left_by_a_transfer.execute()
+			self.assertEqual([1], rent_to_bill(record))
+
+		self.assertEqual(
+			get_datetime("2026-11-11 08:00:00"),
+			frappe.db.get_value("Inpatient Occupancy", stay.name, "check_out"),
+		)
+		self.assertEqual(
+			"Vacant", frappe.db.get_value("Healthcare Service Unit", stay.service_unit, "occupancy_status")
+		)
+
+	def test_the_upgrade_keeps_the_current_bed_open_on_a_return_to_an_old_bed(self):
+		self.bill_rent_by_pull()
+		other_unit = "_Test HSU - OT - _TC"
+		frappe.db.set_value("Healthcare Service Unit", other_unit, "occupancy_status", "Vacant")
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			bed = record.inpatient_occupancies[0].service_unit
+			transfer_patient(record, other_unit, "2026-11-11 08:00:00")
+			transfer_patient(record, bed, "2026-11-12 08:00:00")
+			# An old transfer marked only the beds left behind as left, without a check out.
+			first_stay, second_stay, current_stay = (row.name for row in record.inpatient_occupancies)
+			for stay in (first_stay, second_stay):
+				frappe.db.set_value("Inpatient Occupancy", stay, "check_out", None)
+			frappe.db.set_value("Healthcare Service Unit", other_unit, "occupancy_status", "Occupied")
+
+			check_out_beds_left_by_a_transfer.execute()
+
+		self.assertEqual(
+			(0, None), frappe.db.get_value("Inpatient Occupancy", current_stay, ["left", "check_out"])
+		)
+		self.assertEqual("Occupied", frappe.db.get_value("Healthcare Service Unit", bed, "occupancy_status"))
+		self.assertEqual(
+			"Vacant", frappe.db.get_value("Healthcare Service Unit", other_unit, "occupancy_status")
+		)
+		self.assertEqual(
+			get_datetime("2026-11-11 08:00:00"),
+			frappe.db.get_value("Inpatient Occupancy", first_stay, "check_out"),
+		)
+
+	def test_the_upgrade_shares_an_old_bill_again_across_the_stays_it_checks_out(self):
+		self.bill_rent_by_pull()
+		with freeze_time("2026-11-13 08:00:00"):
+			record = admit_in_two_stays()
+			# An old transfer left the first stay without a check out.
+			frappe.db.set_value(
+				"Inpatient Occupancy", record.inpatient_occupancies[0].name, "check_out", None
+			)
+			add_legacy_rent_row(record, 2, invoiced=1)
+			set_billed_qty_on_inpatient_occupancy.execute()
+
+			check_out_beds_left_by_a_transfer.execute()
+			self.assertEqual([1], rent_to_bill(record))
+
+	def test_an_insurance_claim_covers_the_stay_rounded_up_to_the_increment(self):
+		stays = [stay_of(hours) for hours in (0, 6, 12, 30, 36, 40, 48)]
+		half_units = frappe._dict(no_of_hours=24, billable_qty_increment="0.5")
+		exact = frappe._dict(no_of_hours=24, billable_qty_increment="")
+
+		self.assertEqual([0.5, 0.5, 0.5, 1.5, 1.5, 2, 2], [get_claim_qty(s, half_units) for s in stays])
+		self.assertEqual([0, 0.25, 0.5, 1.25, 1.5], [get_claim_qty(s, exact) for s in stays[:5]])
+
+	def test_the_bill_rounds_the_stay_up_to_the_increment(self):
+		stay = frappe._dict(check_in="2026-11-10 08:00:00", check_out="2026-11-11 14:00:00", billed_qty=0)
+		qtys = [
+			get_unbilled_qty(stay, frappe._dict(no_of_hours=24, billable_qty_increment=increment))
+			for increment in ("", "0.5", "1")
+		]
+
+		self.assertEqual([1.25, 1.5, 2], qtys)
+
+	def test_a_second_past_a_step_bills_and_claims_the_next_step(self):
+		whole_days = frappe._dict(no_of_hours=24, billable_qty_increment="1")
+		stays = [stay_of(1 / 3600), stay_of(24), stay_of(24 + 1 / 3600)]
+
+		self.assertEqual([1, 1, 2], [get_unbilled_qty(stay, whole_days) for stay in stays])
+		self.assertEqual([1, 1, 2], [get_claim_qty(stay, whole_days) for stay in stays])
+
+	def test_the_claim_covers_the_minimum_qty_the_bill_charges(self):
+		unit_type = frappe._dict(no_of_hours=24, minimum_billable_qty=1, billable_qty_increment="")
+		stay = stay_of(18)
+
+		self.assertEqual(1, get_unbilled_qty(stay, unit_type))
+		self.assertEqual(1, get_claim_qty(stay, unit_type))
+
+	def test_generated_rent_rounds_the_stay_up_to_the_increment(self):
+		self.bill_rent_by_push()
+		unit_type = frappe.db.get_value(
+			"Healthcare Service Unit", get_healthcare_service_unit(), "service_unit_type"
+		)
+		frappe.db.set_value("Healthcare Service Unit Type", unit_type, "billable_qty_increment", "1")
+		self.addCleanup(frappe.clear_document_cache, "Healthcare Service Unit Type", unit_type)
+		with freeze_time("2026-11-11 14:00:00"):
+			record = admit_at("2026-11-10 08:00:00")
+			self.assertEqual([2], uninvoiced_qty(write_rent_rows(record)))
+
+	def test_the_minimum_qty_wins_over_a_smaller_rounded_stay(self):
+		unit_type = frappe._dict(no_of_hours=24, minimum_billable_qty=1, billable_qty_increment="0.5")
+		stay = frappe._dict(check_in="2026-11-10 08:00:00", check_out="2026-11-10 14:00:00", billed_qty=0)
+
+		self.assertEqual(1, get_unbilled_qty(stay, unit_type))
 
 	def test_discharge_waits_for_closed_stays_and_a_first_bill_on_the_open_bed(self):
 		self.bill_rent_by_pull()
@@ -350,6 +487,43 @@ class TestInpatientRent(HealthcareTestSuite):
 		self.assertEqual(
 			"Discharge Scheduled", frappe.db.get_value("Inpatient Record", record.name, "status")
 		)
+
+	def test_editing_closed_stays_keeps_the_current_admission(self):
+		self.bill_rent_by_pull()
+		setup_inpatient_settings("allow_discharge_despite_unbilled_services", 1)
+		patient = "_Test Bed Rent Patient"
+		discharge_order = frappe.as_json({"patient": patient})
+
+		with freeze_time("2026-11-11 08:00:00"):
+			cancelled = create_inpatient(patient)
+			cancelled.expected_length_of_stay = 0
+			cancelled.insert()
+			set_ip_order_cancelled(cancelled.name, "Admission cancelled")
+
+			discharged = admit_at("2026-11-10 08:00:00")
+			schedule_discharge(discharge_order)
+			discharged.reload().discharge()
+
+		with freeze_time("2026-11-12 08:00:00"):
+			current = admit_at("2026-11-12 07:00:00")
+			schedule_discharge(discharge_order)
+
+			for record, status in ((discharged, "Discharged"), (cancelled, "Cancelled")):
+				with self.subTest(status=status):
+					record.reload()
+					record.discharge_note = "Updated note"
+					record.save()
+					record.reload()
+					self.assertEqual((status, "Updated note"), (record.status, record.discharge_note))
+					self.assertEqual(
+						(current.name, "Discharge Scheduled"),
+						frappe.db.get_value("Patient", patient, ["inpatient_record", "inpatient_status"]),
+					)
+
+					record.status = "Admission Scheduled"
+					with self.assertRaisesRegex(frappe.ValidationError, current.name):
+						record.save()
+					self.assertEqual(status, record.reload().status)
 
 	def test_the_open_stay_is_named_only_to_a_user_who_can_read_it(self):
 		with freeze_time("2026-11-12 08:00:00"):
@@ -698,6 +872,11 @@ class TestInpatientRent(HealthcareTestSuite):
 
 	def bill_rent_by_push(self):
 		setup_inpatient_settings("automatically_generate_billable", 1)
+
+
+def stay_of(hours):
+	check_in = get_datetime("2026-11-10 08:00:00")
+	return frappe._dict(check_in=check_in, check_out=add_to_date(check_in, hours=hours), billed_qty=0)
 
 
 def admit_at(check_in):

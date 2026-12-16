@@ -7,6 +7,9 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from erpnext.setup.utils import insert_record
 
 from healthcare.healthcare.doctype.allergy.allergy_seed import create_allergies
+from healthcare.healthcare.doctype.clinical_questionnaire.clinical_questionnaire_seed import (
+	create_clinical_questionnaires,
+)
 from healthcare.healthcare.doctype.medication_class.medication_class_seed import (
 	create_medication_classes,
 )
@@ -358,6 +361,7 @@ def create_custom_records():
 	setup_patient_history_settings()
 	setup_service_request_masters()
 	setup_code_systems()
+	create_clinical_questionnaires()
 	setup_order_status_codes()
 	setup_observation_reference_types()
 	create_procedure_safety_questions()

@@ -36,11 +36,65 @@ frappe.ui.form.on("Therapy Type", {
 				},
 			};
 		});
+
+		frm.set_query("item", function () {
+			return {
+				filters: {
+					disabled: false,
+					is_stock_item: false,
+				},
+			};
+		});
 	},
 
 	therapy_type: function (frm) {
 		if (!frm.doc.item_code) frm.set_value("item_code", frm.doc.therapy_type);
 		if (!frm.doc.description) frm.set_value("description", frm.doc.therapy_type);
+	},
+
+	link_existing_item: function (frm) {
+		if (frm.doc.link_existing_item) {
+			frm.set_value("item_code", "");
+		} else {
+			frm.set_value("item", "");
+			frm.set_value("item_code", "");
+		}
+	},
+
+	item: function (frm) {
+		let requested_item = frm.doc.item;
+		if (requested_item) {
+			frappe.db
+				.get_value("Item", requested_item, ["item_group", "item_name"])
+				.then(r => {
+					if (frm.doc.item !== requested_item) return;
+					frm.set_value({
+						item_group: r.message.item_group,
+						item_name: r.message.item_name,
+						item_code: requested_item,
+					});
+				});
+
+			let rate_is_auto_filled =
+				!frm.doc.rate || frm.doc.rate === frm.__therapy_type_auto_rate;
+			if (rate_is_auto_filled) {
+				frappe
+					.call({
+						method: "healthcare.healthcare.doctype.therapy_type.therapy_type.get_item_rate",
+						args: { item: requested_item },
+					})
+					.then(r => {
+						if (frm.doc.item !== requested_item) return;
+						if (
+							!frm.doc.rate ||
+							frm.doc.rate === frm.__therapy_type_auto_rate
+						) {
+							frm.__therapy_type_auto_rate = r.message || null;
+							frm.set_value("rate", r.message || null);
+						}
+					});
+			}
+		}
 	},
 });
 

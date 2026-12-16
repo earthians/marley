@@ -4,21 +4,19 @@
 
 import json
 from datetime import datetime
-from math import floor
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import (
+	cint,
 	flt,
 	get_datetime,
 	get_link_to_form,
 	getdate,
 	now,
 	now_datetime,
-	rounded,
-	time_diff_in_hours,
 	today,
 )
 
@@ -30,6 +28,7 @@ from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy impor
 	get_drafted_rows,
 	get_patient_qty,
 	get_rent_unit_type,
+	get_total_qty,
 	get_valid_coverage,
 	has_insured_rent_pending,
 	is_rent_pending,
@@ -113,9 +112,15 @@ class InpatientRecord(Document):
 
 	def validate(self):
 		self.validate_dates()
-		self.validate_already_scheduled_or_admitted()
-		if self.status in ["Discharged", "Cancelled"]:
-			frappe.db.set_value("Patient", self.patient, {"inpatient_status": None, "inpatient_record": None})
+		is_closed = self.status in ("Discharged", "Cancelled")
+		if self.is_new() or not is_closed:
+			self.validate_already_scheduled_or_admitted()
+		if is_closed:
+			frappe.db.set_value(
+				"Patient",
+				{"name": self.patient, "inpatient_record": self.name},
+				{"inpatient_status": None, "inpatient_record": None},
+			)
 
 		set_item_rate(self)
 		set_total(self)
@@ -277,20 +282,7 @@ class InpatientRecord(Document):
 							"Healthcare Service Unit", inpatient_occupancy.service_unit, "service_unit_type"
 						)
 						service_unit_type = frappe.get_doc("Healthcare Service Unit Type", service_unit_type)
-						hours_occupied = flt(
-							time_diff_in_hours(inpatient_occupancy.check_out, inpatient_occupancy.check_in), 2
-						)
-						qty = 0.5
-						if hours_occupied > 0 and service_unit_type.no_of_hours:
-							actual_qty = hours_occupied / service_unit_type.no_of_hours
-							floored_qty = floor(actual_qty)
-							decimal_part = actual_qty - floored_qty
-							if decimal_part > 0.5:
-								qty = rounded(floored_qty + 1, 1)
-							elif decimal_part < 0.5 and decimal_part > 0:
-								qty = rounded(floored_qty + 0.5, 1)
-							if qty <= 0:
-								qty = 0.5
+						qty = get_claim_qty(inpatient_occupancy, service_unit_type)
 						coverage = self.make_insurance_coverage(service_unit_type.name, qty)
 						if coverage and coverage.get("coverage"):
 							frappe.db.set_value(
@@ -313,6 +305,11 @@ class InpatientRecord(Document):
 			template_dn=service_unit_type,
 			qty=qty,
 		)
+
+
+def get_claim_qty(occupancy: Document, unit_type: Document) -> float:
+	"""The quantity the bill charges for the stay, and at least one increment."""
+	return max(get_total_qty(occupancy, unit_type), flt(unit_type.billable_qty_increment))
 
 
 @frappe.whitelist()
@@ -454,11 +451,16 @@ def check_out_inpatient(inpatient_record):
 		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 			if inpatient_occupancy.left != 1:
 				close_at_discharge(inpatient_occupancy)
-				inpatient_occupancy.left = True
-				inpatient_occupancy.check_out = now_datetime()
-				frappe.db.set_value(
-					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
-				)
+				check_out_of_bed(inpatient_occupancy, now_datetime())
+
+
+def check_out_of_bed(inpatient_occupancy, check_out):
+	"""A bed left without a check out would bill rent until now, and stay occupied."""
+	inpatient_occupancy.left = 1
+	inpatient_occupancy.check_out = check_out
+	frappe.db.set_value(
+		"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
+	)
 
 
 def discharge_patient(inpatient_record):
@@ -685,16 +687,15 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 			title=_("Service Unit Occupied"),
 		)
 
+	if not txred:
+		for inpat_occup in inpatient_record.inpatient_occupancies:
+			if inpat_occup.transferred_for_procedure == 0 and inpat_occup.left == 0:
+				check_out_of_bed(inpat_occup, check_in)
+
 	item_line = inpatient_record.append("inpatient_occupancies", {})
 	item_line.service_unit = service_unit
 	item_line.check_in = check_in
-
-	if txred:
-		item_line.transferred_for_procedure = 1
-	else:
-		for inpat_occup in inpatient_record.inpatient_occupancies:
-			if inpat_occup.transferred_for_procedure == 0 and inpat_occup.left == 0:
-				inpat_occup.left = 1
+	item_line.transferred_for_procedure = cint(txred)
 
 	inpatient_record.save(ignore_permissions=True)
 
@@ -705,11 +706,7 @@ def patient_leave_service_unit(inpatient_record, check_out, leave_from):
 	if inpatient_record.inpatient_occupancies:
 		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 			if inpatient_occupancy.left != 1 and inpatient_occupancy.service_unit == leave_from:
-				inpatient_occupancy.left = True
-				inpatient_occupancy.check_out = check_out
-				frappe.db.set_value(
-					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
-				)
+				check_out_of_bed(inpatient_occupancy, check_out)
 	inpatient_record.save(ignore_permissions=True)
 
 
