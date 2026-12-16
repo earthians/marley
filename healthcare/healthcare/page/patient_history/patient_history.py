@@ -94,7 +94,7 @@ def _subject_fields(subject, max_fields=6, max_length=160):
 		return []
 	fields = []
 	for field in parser.fields:
-		value = "; ".join(filter(None, [re.sub(r"\s+", " ", field["text"]).strip(), *field["rows"]]))
+		value = _join([re.sub(r"\s+", " ", field["text"]).strip(), *field["rows"]], "; ")
 		if not field["label"] or not value:
 			continue
 		if len(value) > max_length:

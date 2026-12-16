@@ -84,9 +84,10 @@ def get_observation_results(names):
 
 def _get_components(roots):
 	children = defaultdict(list)
-	seen = {root.name for root in roots}
-	level = list(seen)
+	expanded = set()
+	level = list({root.name for root in roots})
 	while level:
+		expanded.update(level)
 		rows = frappe.get_list(
 			"Observation",
 			filters={
@@ -98,11 +99,9 @@ def _get_components(roots):
 			order_by="observation_idx asc, creation asc",
 			limit_page_length=0,
 		)
-		rows = [row for row in rows if row.name not in seen]
 		for row in rows:
 			children[row.parent_observation].append(row)
-		level = [row.name for row in rows]
-		seen.update(level)
+		level = list({row.name for row in rows} - expanded)
 
 	return children
 
@@ -482,7 +481,15 @@ def get_result_category(row, bands, normal):
 		return category, wording
 	if not matched and normal and value is None and row.permitted_data_type != "Text":
 		return "abnormal", None
+	if numeric and value is not None and _is_evaluable(normal):
+		return "abnormal", wording or None
 	return None, wording or None
+
+
+def _is_evaluable(band):
+	return bool(band) and (
+		has_value(band.conditions) or has_value(band.reference_from) or has_value(band.reference_to)
+	)
 
 
 def _categorise_limit(operator, value, low, high):
