@@ -309,9 +309,7 @@ def manage_fee_validity(visit):
 		)
 		if is_visit_cancelled(visit) and fee_validity.visited > 0:
 			fee_validity.visited -= 1
-			frappe.db.delete(
-				"Fee Validity Reference", {"reference_dt": visit.doctype, "reference_dn": visit.name}
-			)
+			remove_visit_reference(fee_validity, visit)
 		elif fee_validity.status != "Active":
 			return
 		elif visit.name != fee_validity.reference_dn and not exists:
@@ -337,16 +335,25 @@ def manage_fee_validity(visit):
 		)
 		if free_visit_validity:
 			fee_validity = frappe.get_doc("Fee Validity", free_visit_validity, for_update=True)
-			frappe.db.delete(
-				"Fee Validity Reference", {"reference_dt": visit.doctype, "reference_dn": visit.name}
-			)
-			if fee_validity.visited > 0:
-				fee_validity.visited -= 1
-				fee_validity.save(ignore_permissions=True)
+			remove_visit_reference(fee_validity, visit)
+			fee_validity.visited = max(fee_validity.visited - 1, 0)
+			fee_validity.save(ignore_permissions=True)
 
 		fee_validity = create_fee_validity(visit)
 
 	return fee_validity
+
+
+def remove_visit_reference(fee_validity, visit):
+	"""Remove the row from the document, because the save inserts again a row that is deleted only in the database"""
+	fee_validity.set(
+		"reference_visits",
+		[
+			row
+			for row in fee_validity.reference_visits
+			if (row.reference_dt, row.reference_dn) != (visit.doctype, visit.name)
+		],
+	)
 
 
 def cancel_fee_validity(visit):
