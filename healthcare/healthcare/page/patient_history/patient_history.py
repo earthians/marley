@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 from datetime import datetime, time
 from html import unescape
+from html.parser import HTMLParser
 
 import frappe
 from frappe.utils import cint, flt, get_datetime, get_time, getdate, strip_html_tags
@@ -17,6 +18,9 @@ def _clean_text(value, max_length=160):
 	if value in (None, ""):
 		return ""
 	text = unescape(str(value)).replace("\xa0", " ")
+	text = re.sub(r"(?i):\s*(</(?:b|strong)\s*>)", r":\1 ", text)
+	text = re.sub(r"(?i)</t[dh]\s*>", " ", text)
+	text = re.sub(r"(?i)</tr\s*>", "; ", text)
 	text = re.sub(r"(?i)<br\s*/?>|</p\s*>", ". ", text)
 	text = strip_html_tags(text)
 	text = strip_html_tags(unescape(text)).replace("<", "").replace(">", "")
@@ -24,6 +28,79 @@ def _clean_text(value, max_length=160):
 	if len(text) > max_length:
 		text = text[: max_length - 1].rstrip() + "…"
 	return text
+
+
+class _SubjectFieldParser(HTMLParser):
+	"""Split a Patient History subject (``<b>Label:</b>value<br>`` blocks, tables for child
+	rows) into labelled fields so the timeline can show them as readable rows."""
+
+	def __init__(self):
+		super().__init__(convert_charrefs=True)
+		self.fields = []
+		self.in_label = False
+		self.label = ""
+		self.current = None
+		self.row = None
+		self.cell = None
+		self.in_table = False
+
+	def handle_starttag(self, tag, attrs):
+		if tag in ("b", "strong") and not self.in_table:
+			self.in_label = True
+			self.label = ""
+		elif tag == "table":
+			self.in_table = True
+		elif tag == "tr" and self.in_table:
+			self.row = []
+		elif tag in ("td", "th") and self.in_table:
+			self.cell = ""
+		elif tag == "br" and self.current is not None and not self.in_table:
+			self.current["text"] += " "
+
+	def handle_endtag(self, tag):
+		if tag in ("b", "strong") and self.in_label:
+			self.in_label = False
+			self.current = {"label": self.label.strip().rstrip(":").strip(), "text": "", "rows": []}
+			self.fields.append(self.current)
+		elif tag in ("td", "th") and self.cell is not None:
+			if self.row is not None:
+				self.row.append(self.cell.strip())
+			self.cell = None
+		elif tag == "tr" and self.row is not None:
+			values = [value for value in self.row if value]
+			if values and self.current is not None:
+				self.current["rows"].append(" · ".join(values))
+			self.row = None
+		elif tag == "table":
+			self.in_table = False
+
+	def handle_data(self, data):
+		if self.in_label:
+			self.label += data
+		elif self.cell is not None:
+			self.cell += data
+		elif self.current is not None and not self.in_table:
+			self.current["text"] += data
+
+
+def _subject_fields(subject, max_fields=6, max_length=160):
+	if not subject or "<" not in str(subject):
+		return []
+	parser = _SubjectFieldParser()
+	try:
+		parser.feed(unescape(str(subject)).replace("\xa0", " "))
+		parser.close()
+	except Exception:
+		return []
+	fields = []
+	for field in parser.fields:
+		value = "; ".join(filter(None, [re.sub(r"\s+", " ", field["text"]).strip(), *field["rows"]]))
+		if not field["label"] or not value:
+			continue
+		if len(value) > max_length:
+			value = value[: max_length - 1].rstrip() + "…"
+		fields.append({"label": field["label"], "value": value})
+	return fields[:max_fields]
 
 
 def _as_list(value):
@@ -226,6 +303,8 @@ def get_feed(
 	)
 	for record in result:
 		record.update(_reference_details(record))
+		if not record.get("summary"):
+			record["summary_fields"] = _subject_fields(record.get("subject"))
 		if not record.get("practitioner_name"):
 			record["practitioner_name"] = frappe.get_value("User", record.owner, "full_name") or record.owner
 		for field in ("subject", "summary", "practitioner_name", "department", "result_flag"):

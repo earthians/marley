@@ -8,7 +8,7 @@ from healthcare.healthcare.page.patient_history.observation_results import (
 	get_observation_results,
 	parse_number,
 )
-from healthcare.healthcare.page.patient_history.patient_history import _clean_text
+from healthcare.healthcare.page.patient_history.patient_history import _clean_text, _subject_fields
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -20,6 +20,22 @@ class TestPatientHistoryText(HealthcareTestSuite):
 		self.assertNotIn("&nbsp;", cleaned)
 		self.assertNotIn("&lt;", cleaned)
 		self.assertEqual(cleaned, "Consult review. follow-up note")
+
+	def test_subject_is_split_into_labelled_fields(self):
+		subject = (
+			"<strong>Healthcare Practitioner:</strong>HLC-PRAC-0001<br>"
+			"<strong>Lab Tests:</strong><br><table><td>Observation</td><td>Comments</td>"
+			"<tr><td>24 HOURS URINE V.M.A.</td><td>Check closely.</td></tr></table><br>"
+			"<strong>Notes:</strong><br>"
+		)
+
+		self.assertEqual(
+			_subject_fields(subject),
+			[
+				{"label": "Healthcare Practitioner", "value": "HLC-PRAC-0001"},
+				{"label": "Lab Tests", "value": "24 HOURS URINE V.M.A. · Check closely."},
+			],
+		)
 
 
 class TestPatientHistoryPermissions(HealthcareTestSuite):

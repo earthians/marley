@@ -968,6 +968,45 @@ html:has(body[data-route="patient_history"]) {
 	font-size: var(--text-xs);
 }
 
+#page-patient_history .ph-record-fields {
+	display: grid;
+	gap: 6px;
+	margin: 0;
+	padding: 6px 0;
+}
+
+#page-patient_history .ph-record-field {
+	display: grid;
+	grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
+	gap: 12px;
+	align-items: baseline;
+	line-height: 1.45;
+}
+
+#page-patient_history .ph-record-field dt {
+	margin: 0;
+	color: var(--ph-muted);
+	font-size: var(--text-xs);
+	font-weight: 500;
+}
+
+#page-patient_history .ph-record-field dd {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	margin: 0;
+	color: var(--ph-text);
+	font-size: var(--text-sm);
+}
+
+@media (max-width: 640px) {
+	#page-patient_history .ph-record-field {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
+	}
+}
+
 #page-patient_history .ph-record-actions {
 	display: flex;
 	align-items: center;

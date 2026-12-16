@@ -105,7 +105,20 @@ function openDocument() {
 					record.department
 				}}</span>
 			</div>
-			<div class="ph-record-summary">
+			<dl
+				v-if="!record.summary && record.summary_fields?.length"
+				class="ph-record-summary ph-record-fields"
+			>
+				<div
+					v-for="field in record.summary_fields"
+					:key="field.label"
+					class="ph-record-field"
+				>
+					<dt>{{ __(field.label) }}</dt>
+					<dd>{{ field.value }}</dd>
+				</div>
+			</dl>
+			<div v-else class="ph-record-summary">
 				{{ record.summary || record.subject || __("Clinical record") }}
 			</div>
 			<Transition name="ph-record-details">
