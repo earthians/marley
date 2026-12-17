@@ -25,6 +25,41 @@ class TestMedication(HealthcareTestSuite):
 			25,
 		)
 
+	def test_linking_existing_item_replaces_prefilled_stock_uom(self):
+		item = frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": "_Test Existing Medication UOM Item",
+				"item_group": "Drug",
+				"stock_uom": "_Test Bottle",
+			}
+		).insert()
+		medication = create_ingredient_medication("_Test Existing Medication UOM", is_orderable=1)
+		row = medication.append("linked_items", {"stock_uom": "Nos", "is_billable": 1})
+		row.item = item.name
+		row.item_code = item.name
+
+		medication.save()
+
+		self.assertEqual(medication.linked_items[0].stock_uom, item.stock_uom)
+		self.assertEqual(medication.reload().linked_items[0].stock_uom, item.stock_uom)
+		self.assertEqual(item.reload().stock_uom, "_Test Bottle")
+
+	def test_creating_item_keeps_entered_stock_uom(self):
+		medication = create_ingredient_medication("_Test New Medication UOM", is_orderable=1)
+		item_code = "_Test New Medication UOM Item"
+		medication.append(
+			"linked_items",
+			{"item_code": item_code, "item_group": "Drug", "stock_uom": "_Test Bottle", "is_billable": 1},
+		)
+
+		medication.save()
+
+		row = medication.reload().linked_items[0]
+		self.assertEqual(row.item, item_code)
+		self.assertEqual(row.stock_uom, "_Test Bottle")
+		self.assertEqual(frappe.db.get_value("Item", item_code, "stock_uom"), "_Test Bottle")
+
 	def test_ingredient_only_medication_drops_its_item_links(self):
 		medication = create_ingredient_medication("_Test Clavulanic Acid")
 		medication.append("linked_items", {"item_code": "_Test Clavulanic Acid", "item_group": "Drug"})
