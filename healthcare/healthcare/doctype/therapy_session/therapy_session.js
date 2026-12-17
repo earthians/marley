@@ -163,6 +163,26 @@ frappe.ui.form.on("Therapy Session", {
 		}
 	},
 
+	practitioner: async function (frm) {
+		const { practitioner, department, therapy_type } = frm.doc;
+		if (!practitioner) {
+			return frm.set_value("department", "");
+		}
+
+		const { message } = await frappe.db.get_value(
+			"Healthcare Practitioner",
+			practitioner,
+			"department",
+		);
+		if (
+			frm.doc.practitioner === practitioner &&
+			frm.doc.department === department &&
+			frm.doc.therapy_type === therapy_type
+		) {
+			return frm.set_value("department", message?.department || "");
+		}
+	},
+
 	appointment: function (frm) {
 		if (frm.doc.appointment) {
 			frappe.call({
@@ -184,7 +204,7 @@ frappe.ui.form.on("Therapy Session", {
 						company: data.message.company,
 						duration: data.message.duration,
 					};
-					frm.set_value(values);
+					return frm.set_value(values);
 				},
 			});
 		}
