@@ -71,6 +71,7 @@
    "label": "Is Billable"
   },
   {
+   "fetch_from": "item.stock_uom",
    "fieldname": "stock_uom",
    "fieldtype": "Link",
    "label": "Stock UOM",
@@ -108,7 +109,7 @@
  "grid_page_length": 50,
  "istable": 1,
  "links": [],
- "modified": "2026-07-24 19:56:28.128269",
+ "modified": "2026-12-17 17:18:37.330595",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Medication Linked Item",
