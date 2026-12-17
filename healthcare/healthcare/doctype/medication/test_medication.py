@@ -25,6 +25,51 @@ class TestMedication(HealthcareTestSuite):
 			25,
 		)
 
+	def test_existing_item_name_is_preserved_when_linking_and_updating(self):
+		item_name = "_Test Descriptive Medication Item Name"
+		item = frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": "_Test Medication Item Code",
+				"item_name": item_name,
+				"item_group": "Drug",
+				"stock_uom": "Nos",
+			}
+		).insert()
+		medication = frappe.get_doc(
+			{
+				"doctype": "Medication",
+				"generic_name": "_Test Linked Item Name Medication",
+				"medication_class": "Analgesics",
+				"strength": 125,
+				"strength_uom": "Milligram",
+				"dosage_form": "Tablet",
+				"is_orderable": 1,
+			}
+		)
+		medication.append(
+			"linked_items",
+			{
+				"item": item.name,
+				"item_code": item.item_code,
+				"item_group": item.item_group,
+				"stock_uom": item.stock_uom,
+				"is_billable": 1,
+				"rate": 25,
+			},
+		)
+		medication.insert()
+		self.assertEqual(item.reload().item_name, item_name)
+
+		row = medication.linked_items[0]
+		row.description = "Updated linked Item description"
+		row.change_in_item = 1
+		medication.save()
+
+		item.reload()
+		self.assertEqual(item.description, "Updated linked Item description")
+		self.assertEqual(item.item_name, item_name)
+
 	def test_ingredient_only_medication_drops_its_item_links(self):
 		medication = create_ingredient_medication("_Test Clavulanic Acid")
 		medication.append("linked_items", {"item_code": "_Test Clavulanic Acid", "item_group": "Drug"})
