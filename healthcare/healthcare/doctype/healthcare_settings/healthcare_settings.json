@@ -452,7 +452,7 @@
   },
   {
    "default": "0",
-   "description": "Checking this will create Observations for items billed against an Observation Template when the Sales Invoice is submitted. It will also create a Sample Collection where required.",
+   "description": "Checking this will create a Diagnostic Report on Sales Invoice submission for items billed against an Observation Template. Observations that do not require a sample are created on submission. If a sample is required, a Sample Collection is created on submission and the Observation for that sample is created when the sample is marked Collected.",
    "fieldname": "create_observation_on_si_submit",
    "fieldtype": "Check",
    "label": "Create Observation(s) on Sales Invoice Submission"
@@ -688,7 +688,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-17 14:29:47.729015",
+ "modified": "2026-12-17 14:47:04.722955",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Healthcare Settings",
