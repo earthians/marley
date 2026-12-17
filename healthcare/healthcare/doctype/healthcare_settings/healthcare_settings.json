@@ -216,7 +216,7 @@
   {
    "fieldname": "sb_lab_settings",
    "fieldtype": "Section Break",
-   "label": "Laboratory Settings"
+   "label": "Diagnostics Settings"
   },
   {
    "fieldname": "column_break_34",
@@ -420,7 +420,7 @@
   {
    "fieldname": "laboratory_tab",
    "fieldtype": "Tab Break",
-   "label": "Laboratory"
+   "label": "Diagnostics"
   },
   {
    "fieldname": "billing_accounts",
@@ -452,6 +452,7 @@
   },
   {
    "default": "0",
+   "description": "Checking this will create Observations for items billed against an Observation Template when the Sales Invoice is submitted. It will also create a Sample Collection where required.",
    "fieldname": "create_observation_on_si_submit",
    "fieldtype": "Check",
    "label": "Create Observation(s) on Sales Invoice Submission"
@@ -687,7 +688,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-06 12:00:00.000000",
+ "modified": "2026-12-17 14:29:47.729015",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Healthcare Settings",
