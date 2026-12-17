@@ -163,27 +163,24 @@ frappe.ui.form.on("Therapy Session", {
 		}
 	},
 
-	practitioner: function (frm) {
-		if (frm.applying_appointment_defaults) return;
-
-		const { practitioner, department } = frm.doc;
+	practitioner: async function (frm) {
+		const { practitioner, department, therapy_type } = frm.doc;
 		if (!practitioner) {
 			return frm.set_value("department", "");
 		}
 
-		const request = Symbol();
-		frm.practitioner_department_request = request;
-		return frappe.db
-			.get_value("Healthcare Practitioner", practitioner, "department")
-			.then(({ message }) => {
-				if (
-					frm.practitioner_department_request === request &&
-					frm.doc.practitioner === practitioner &&
-					frm.doc.department === department
-				) {
-					return frm.set_value("department", message?.department || "");
-				}
-			});
+		const { message } = await frappe.db.get_value(
+			"Healthcare Practitioner",
+			practitioner,
+			"department",
+		);
+		if (
+			frm.doc.practitioner === practitioner &&
+			frm.doc.department === department &&
+			frm.doc.therapy_type === therapy_type
+		) {
+			return frm.set_value("department", message?.department || "");
+		}
 	},
 
 	appointment: function (frm) {
@@ -207,17 +204,13 @@ frappe.ui.form.on("Therapy Session", {
 						company: data.message.company,
 						duration: data.message.duration,
 					};
-					frm.applying_appointment_defaults = true;
-					return frm.set_value(values).finally(() => {
-						frm.applying_appointment_defaults = false;
-					});
+					return frm.set_value(values);
 				},
 			});
 		}
 	},
 
 	therapy_type: function (frm) {
-		frm.practitioner_department_request = null;
 		if (frm.doc.therapy_type) {
 			frappe.call({
 				method: "frappe.client.get",
