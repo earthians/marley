@@ -6,6 +6,7 @@ from healthcare.healthcare.page.patient_history import patient_history
 from healthcare.healthcare.page.patient_history.observation_results import (
 	classify_wording,
 	get_observation_results,
+	get_result_category,
 	parse_number,
 )
 from healthcare.healthcare.page.patient_history.patient_history import _clean_text, _subject_fields
@@ -130,9 +131,23 @@ class TestObservationResults(HealthcareTestSuite):
 			"Abnormal": "abnormal",
 			"Very high": "high",
 			"Hypertriglyceridemic": None,
+			"Positive": "abnormal",
+			"Reactive": "abnormal",
+			"Non-reactive": "normal",
+			"Not detected": "normal",
 		}.items():
 			with self.subTest(wording=wording):
 				self.assertEqual(classify_wording(wording), category)
+
+	def test_flagged_select_band_keeps_its_indicator(self):
+		normal = frappe._dict(options="Absent", short_interpretation="Normal")
+		flagged = frappe._dict(options="Seen", short_interpretation="Seen", show_indicator_on_report=1)
+		unflagged = frappe._dict(options="Trace", short_interpretation="Trace")
+		bands = [normal, flagged, unflagged]
+		for result, flag in {"Absent": "normal", "Seen": "abnormal", "Trace": None}.items():
+			with self.subTest(result=result):
+				row = frappe._dict(result=result, permitted_data_type="Select")
+				self.assertEqual(get_result_category(row, bands, normal)[0], flag)
 
 	def test_parse_number(self):
 		self.assertEqual(parse_number("1,200.5"), (None, 1200.5))

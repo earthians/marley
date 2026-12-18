@@ -57,6 +57,17 @@ const expandedFields = computed(() => [
 	[__("Contact"), patient.value?.mobile],
 	[__("Surgical History"), details.value?.surgical_history],
 ]);
+const lifestyle = computed(() => {
+	const d = details.value || {};
+	return [
+		d.alcohol_current_use && `${__("Alcohol")}: ${d.alcohol_current_use}`,
+		d.alcohol_past_use && `${__("Alcohol (past)")}: ${d.alcohol_past_use}`,
+		d.tobacco_current_use && `${__("Tobacco")}: ${d.tobacco_current_use}`,
+		d.tobacco_past_use && `${__("Tobacco (past)")}: ${d.tobacco_past_use}`,
+	]
+		.filter(Boolean)
+		.join(" · ");
+});
 function items(value) {
 	return String(value || "")
 		.split(/[\n,;]/)
@@ -190,18 +201,7 @@ function toggle() {
 								:key="item"
 								class="ph-chip"
 								>{{ item }}</span
-							><span class="ph-lifestyle">{{
-								[
-									details?.alcohol_past_use &&
-										`${__("Alcohol")}: ${details.alcohol_past_use}`,
-									details?.tobacco_current_use &&
-										`${__("Tobacco")}: ${
-											details.tobacco_current_use
-										}`,
-								]
-									.filter(Boolean)
-									.join(" · ") || "—"
-							}}</span>
+							><span class="ph-lifestyle">{{ lifestyle || "—" }}</span>
 						</div>
 					</div>
 				</div>

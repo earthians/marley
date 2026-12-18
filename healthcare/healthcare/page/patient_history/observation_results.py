@@ -61,7 +61,9 @@ BAND_WORDING = (
 	("normal", r"\b(low|no|minimal)[ -]risk\b"),
 	("high", r"\bhigh|\babove\b|\belevated|\bincreased|\braised"),
 	("low", r"\blow|\bbelow\b|\bdecreased|\bdeficien"),
-	("normal", r"\bnormal|\bdesirable|\boptimal|\bnegative|\bnon[ -]?reactive|\babsent|\bnot detected"),
+	("normal", r"\bnormal|\bdesirable|\boptimal|\bnegative|\bnon[ -]?reactive"),
+	("normal", r"\babsent|\bnot (detected|present)"),
+	("abnormal", r"\bpositive|\breactive|\bdetected|\bpresent"),
 )
 
 
@@ -479,6 +481,8 @@ def get_result_category(row, bands, normal):
 			return "low", wording
 	if category:
 		return category, wording
+	if matched and matched != normal and matched.show_indicator_on_report:
+		return "abnormal", wording or None
 	if not matched and normal and value is None and row.permitted_data_type != "Text":
 		return "abnormal", None
 	if numeric and value is not None and _is_evaluable(normal):
