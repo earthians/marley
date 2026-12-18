@@ -302,6 +302,15 @@ def get_observation_details(docname: str) -> tuple[list[dict], int]:
 	return out_data, obs_length
 
 
+def get_root_observation(observation):
+	seen = set()
+	while observation not in seen:
+		seen.add(observation)
+		observation = frappe.db.get_value("Observation", observation, "parent_observation") or observation
+
+	return observation
+
+
 def get_root_observations(docname):
 	"""Observations of a Diagnostic Report that are not components of another Observation"""
 	reference = frappe.get_value(
@@ -1440,7 +1449,7 @@ def get_observations_for_medical_record(observation, parent_observation=None):
 		return
 
 	if parent_observation:
-		obs_doc = frappe.get_doc("Observation", parent_observation)
+		obs_doc = frappe.get_doc("Observation", get_root_observation(parent_observation))
 	else:
 		obs_doc = frappe.get_doc("Observation", observation)
 

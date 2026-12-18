@@ -10,7 +10,7 @@ from frappe.contacts.address_and_contact import load_address_and_contact
 from frappe.contacts.doctype.contact.contact import get_default_contact
 from frappe.model.document import Document
 from frappe.model.naming import set_name_by_naming_series, set_name_from_naming_options
-from frappe.utils import cint, cstr, get_user_by_email, getdate
+from frappe.utils import cint, cstr, getdate
 from frappe.utils.nestedset import get_root_of
 
 from erpnext import get_default_currency
@@ -107,7 +107,7 @@ class Patient(Document):
 			self.language = frappe.db.get_single_value("System Settings", "language")
 
 	def create_website_user(self):
-		existing_user = get_user_by_email(self.email)
+		existing_user = frappe.db.get_value("User", {"email": self.email}, "name")
 		if existing_user:
 			self.link_existing_user(existing_user)
 			return
