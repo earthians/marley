@@ -947,7 +947,7 @@ def set_observation_status(
 ) -> None:
 	"""Approve or reject an Observation. A rejected one is replaced by an editable copy;
 	`repeat_test` says the test is run again, so the copy issues its consumables again."""
-	observation_doc = frappe.get_doc("Observation", observation)
+	observation_doc = frappe.get_doc("Observation", observation, for_update=status == "Rejected")
 
 	if not observation_doc.is_ready_for_approval():
 		if observation_doc.has_component:
@@ -961,7 +961,14 @@ def set_observation_status(
 	if status == "Approved":
 		observation_doc.submit()
 	elif status == "Rejected":
-		if not observation_doc.has_component:
+		invoice_rows = {
+			"parenttype": "Sales Invoice",
+			"reference_dt": "Observation",
+			"reference_dn": observation,
+			"docstatus": ["!=", 2],
+		}
+		invoices = frappe.db.get_values("Sales Invoice Item", invoice_rows, "parent", pluck=True)
+		if not observation_doc.has_component and not invoices:
 			observation_doc.cancel()
 		new_doc = frappe.copy_doc(observation_doc)
 		new_doc.docstatus = 0
@@ -972,14 +979,23 @@ def set_observation_status(
 			new_doc.parent_observation = parent_obs
 		replace_consumables(new_doc, observation_doc, repeat_test)
 		new_doc.insert()
+		if invoices:
+			# Invoice cancellation and credit notes use the row's reference to find the billed result.
+			frappe.db.set_value("Sales Invoice Item", invoice_rows, "reference_dn", new_doc.name)
+			# Refresh the parent timestamp so an open invoice cannot save the old child reference.
+			frappe.db.set_value("Sales Invoice", {"name": ["in", invoices]}, {})
 		if observation_doc.has_component:
 			parent_obs = new_doc.name
 
 	if observation_doc.has_component:
 		for obs in get_component_observations(observation, status):
 			set_observation_status(obs, status, reason, parent_obs, repeat_test)
-		if status == "Rejected":
-			observation_doc.cancel()
+	if status == "Rejected" and (observation_doc.has_component or invoices):
+		observation_doc.cancel()
+		if invoices:
+			# Frappe only accepts an amendment link once the original has been cancelled.
+			new_doc.db_set("amended_from", observation)
+			set_diagnostic_report_status(new_doc)
 
 
 def get_component_observations(observation, status):
