@@ -37,5 +37,13 @@ class TestIndexes(HealthcareTestSuite):
 		for doctype, indexes in COMPOSITE_INDEXES.items():
 			for fields in indexes:
 				with self.subTest(doctype=doctype, fields=fields):
-					index_name = frappe.db.get_index_name(fields)
-					self.assertTrue(frappe.db.has_index(f"tab{doctype}", index_name))
+					table_name = f"tab{doctype}"
+					self.assertTrue(frappe.db.has_index(table_name, default_index_name(table_name, fields)))
+
+
+def default_index_name(table_name: str, fields: list[str]) -> str:
+	if frappe.db.db_type == "postgres":
+		from frappe.database.postgres.schema import get_qualified_index_name
+
+		return get_qualified_index_name(table_name, fields)
+	return frappe.db.get_index_name(fields)
