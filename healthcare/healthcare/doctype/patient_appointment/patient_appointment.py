@@ -1209,6 +1209,7 @@ def get_events(start: str, end: str, filters: str | None = None) -> list[dict]:
 		"Patient Appointment",
 		fields=EVENT_FIELDS,
 		filters=get_event_filters(filters, start, end),
+		limit=0,
 	)
 	colors = get_appointment_type_colors({item.appointment_type for item in data})
 
