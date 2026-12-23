@@ -844,7 +844,7 @@ def get_service_requests_to_invoice(patient, company):
 		# 	"conversion_rate": 1.0,
 		# }
 		if is_billable:
-			billable_order_qty = service_request.get("quantity", 1) - service_request.get("qty_invoiced", 0)
+			billable_order_qty = (service_request.quantity or 1) - flt(service_request.qty_invoiced)
 
 			coverage_details = None
 			if service_request.insurance_coverage:
@@ -904,7 +904,7 @@ def get_service_requests_to_invoice(patient, company):
 						"reference_type": "Service Request",
 						"reference_name": service_request.name,
 						"service": item,
-						"qty": service_request.quantity if service_request.quantity else 1,
+						"qty": billable_order_qty,
 					}
 				)
 	return orders_to_invoice
