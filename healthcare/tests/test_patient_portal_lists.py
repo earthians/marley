@@ -7,8 +7,8 @@ from healthcare.healthcare.web_form.prescription.prescription import get_encount
 from healthcare.tests.factories.encounters import create_encounter
 from healthcare.tests.utils import HealthcareTestSuite
 
-PORTAL_USER = "portal-patient-user"
-PORTAL_PATIENT = "_Test Portal Patient"
+PORTAL_USER = "web_form_patient@marleyhealth.io"
+PORTAL_PATIENT = "_Test Web Form Patient"
 PRACTITIONER = "_Test Healthcare Practitioner 2"
 LIST_FUNCTIONS = (get_encounter_list, get_appointment_list, get_lab_test_list)
 
