@@ -205,6 +205,7 @@ class TestInpatientMedicationEntry(HealthcareTestSuite):
 		)
 
 	def test_a_batched_drug_is_issued_from_the_batches_and_returned_on_cancel(self):
+		frappe.db.set_single_value("Stock Settings", "use_serial_batch_fields", 1)
 		frappe.db.set_single_value("Stock Settings", "auto_create_serial_and_batch_bundle_for_outward", 0)
 		empty_drug_stock()
 		small = receive_batch("_TEST-BATCH-SMALL", add_days(getdate(), 10), qty=2)

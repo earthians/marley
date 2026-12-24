@@ -110,6 +110,8 @@ class BatchesSharedByDoses(HealthcareTestSuite):
 
 	def setUp(self):
 		super().setUp()
+		# without it, a batch cannot be recorded on a row
+		frappe.db.set_single_value("Stock Settings", "use_serial_batch_fields", 1)
 		empty_drug_stock()
 
 	def let_erpnext_pick(self, allowed):
@@ -195,7 +197,7 @@ class TestDosesWithoutAQuantity(BatchesSharedByDoses):
 		receive_batch("_TEST-BATCH-SOON", add_days(nowdate(), 30), qty=3)
 
 		for builder in (MedicationIssue, ServiceUnitTransfer):
-			for dosage in (0, -1):
+			for dosage, reason in ((0, "cannot be zero"), (-1, "positive number")):
 				with self.subTest(builder=builder.__name__, dosage=dosage):
 					order = frappe._dict(drug_code=DRUG, dosage=dosage)
 					entry = frappe._dict(
@@ -203,7 +205,8 @@ class TestDosesWithoutAQuantity(BatchesSharedByDoses):
 					)
 
 					self.assertEqual(builder(entry).allocate(order), [{"qty": dosage}])
-					self.assertRaises(frappe.ValidationError, self.give, builder, 2, dosage)
+					with self.assertRaisesRegex(frappe.ValidationError, reason):
+						self.give(builder, 2, dosage)
 
 		self.assertEqual(sum(batch.qty for batch in available_batches()), 13)
 
