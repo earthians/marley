@@ -14,6 +14,36 @@ from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestPatientEncounter(HealthcareTestSuite):
+	def test_order_endpoints_need_write_on_the_encounter(self):
+		from healthcare.healthcare.doctype.lab_test.lab_test import create_multiple
+		from healthcare.healthcare.doctype.patient_encounter.patient_encounter import (
+			create_patient_referral,
+			create_service_request,
+		)
+		from healthcare.tests.factories.encounters import create_encounter_with_order
+
+		encounter = create_encounter_with_order(
+			"_Test Patient",
+			"_Test Healthcare Practitioner 2",
+			"lab_test_prescription",
+			frappe.get_doc("Lab Test Template", "_Test Lab Test - Sensitivity"),
+			submit=True,
+		)
+
+		email = "_test_no_healthcare@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc(
+				{"doctype": "User", "email": email, "first_name": "No Healthcare", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+
+		frappe.set_user(email)
+		try:
+			self.assertRaises(frappe.PermissionError, create_service_request, encounter.name)
+			self.assertRaises(frappe.PermissionError, create_patient_referral, encounter.name, "[]")
+			self.assertRaises(frappe.PermissionError, create_multiple, "Patient Encounter", encounter.name)
+		finally:
+			frappe.set_user("Administrator")
+
 	def setUp(self):
 		super().setUp()
 		gender_m = frappe.get_doc({"doctype": "Gender", "gender": "Male"})
