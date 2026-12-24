@@ -5,6 +5,7 @@ import frappe
 from healthcare.healthcare.page.patient_history import patient_history
 from healthcare.healthcare.page.patient_history.observation_results import (
 	classify_wording,
+	get_abnormal_observations,
 	get_observation_results,
 	get_result_category,
 	parse_number,
@@ -103,6 +104,7 @@ class TestObservationResults(HealthcareTestSuite):
 			"300": ("high", "up"),
 			"180": ("normal", "same"),
 			"<100": ("normal", None),
+			"<=200": (None, None),
 		}
 		for result, (flag, change) in expected.items():
 			with self.subTest(result=result):
@@ -117,7 +119,17 @@ class TestObservationResults(HealthcareTestSuite):
 		template = make_template(
 			"_Test History Lone Range", ranges=[{"reference_from": "1", "reference_to": "6"}]
 		)
-		for result, flag in {"0.5": "low", "4": "normal", "25": "high", "<5": None, "<1": "low"}.items():
+		for result, flag in {
+			"0.5": "low",
+			"4": "normal",
+			"6": "normal",
+			"25": "high",
+			"<5": None,
+			"<1": "low",
+			"<=1": None,
+			">=6": None,
+			">6": "high",
+		}.items():
 			with self.subTest(result=result):
 				observation = make_observation(template, result=result)
 				row = get_observation_results([observation.name])[observation.name]
@@ -134,6 +146,7 @@ class TestObservationResults(HealthcareTestSuite):
 			"Positive": "abnormal",
 			"Reactive": "abnormal",
 			"Non-reactive": "normal",
+			"Not reactive": "normal",
 			"Not detected": "normal",
 		}.items():
 			with self.subTest(wording=wording):
@@ -154,6 +167,22 @@ class TestObservationResults(HealthcareTestSuite):
 		self.assertEqual(parse_number("<5"), ("<", 5.0))
 		self.assertEqual(parse_number("12-15"), (None, None))
 		self.assertEqual(parse_number(None), (None, None))
+
+	def test_abnormal_grandchild_marks_its_panel(self):
+		leaf = make_template(
+			"_Test History Ranged Leaf", ranges=[{"reference_from": "1", "reference_to": "6"}]
+		)
+		sub_panel = make_template("_Test History Ranged Sub Panel", components=[leaf])
+		panel = make_template("_Test History Ranged Panel", components=[sub_panel])
+
+		flagged = {}
+		for result in ("4", "25"):
+			panel_name = make_observation(panel, has_component=1).name
+			sub_panel_name = make_observation(sub_panel, has_component=1, parent_observation=panel_name).name
+			make_observation(leaf, parent_observation=sub_panel_name, result=result)
+			flagged[result] = panel_name
+
+		self.assertEqual(get_abnormal_observations(list(flagged.values())), {flagged["25"]})
 
 	def make_nested_panel(self, result):
 		leaf = make_template("_Test History Leaf")

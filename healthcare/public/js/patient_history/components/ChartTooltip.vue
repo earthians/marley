@@ -22,6 +22,11 @@ function status(series) {
 		  ? __("High")
 		  : __("Normal");
 }
+function reading(series) {
+	const value = toNumber(props.row[series.key]);
+	if (value === null) return "—";
+	return series.key === "temperature" ? Number(value.toFixed(1)) : value;
+}
 const delta = computed(() => {
 	const series = props.config.series[0],
 		current = toNumber(props.row[series.key]),
@@ -46,7 +51,7 @@ const delta = computed(() => {
 				}"
 			></i
 			><span>{{ series.label }}</span>
-			<strong>{{ row[series.key] ?? "—" }} {{ series.unit }}</strong>
+			<strong>{{ reading(series) }} {{ series.unit }}</strong>
 			<em :class="`is-${status(series).toLowerCase()}`">{{ status(series) }}</em>
 		</div>
 		<footer v-if="delta !== null" :class="delta <= 0 ? 'is-good' : 'is-bad'">

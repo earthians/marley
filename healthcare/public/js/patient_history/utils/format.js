@@ -24,7 +24,7 @@ export function vitalTime(row) {
 export function temperatureInCelsius(value) {
 	const number = toNumber(value);
 	if (number === null) return null;
-	return number > 50 ? Math.round(((number - 32) * 50) / 9) / 10 : number;
+	return number > 50 ? ((number - 32) * 5) / 9 : number;
 }
 export function formatAge(dob, today = new Date()) {
 	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dob || "");

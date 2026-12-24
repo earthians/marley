@@ -11,7 +11,10 @@ from html.parser import HTMLParser
 import frappe
 from frappe.utils import cint, flt, get_datetime, get_time, getdate, strip_html_tags
 
-from healthcare.healthcare.page.patient_history.observation_results import get_observation_results
+from healthcare.healthcare.page.patient_history.observation_results import (
+	get_abnormal_observations,
+	get_observation_results,
+)
 
 
 def _clean_text(value, max_length=160):
@@ -277,9 +280,7 @@ def _reference_details(record):
 			[fields.get("procedure_template"), fields.get("service_unit"), fields.get("body_part")]
 		)
 	else:
-		result["summary"] = (
-			fields.get("subject") or fields.get("title") or fields.get("description") or record.subject
-		)
+		result["summary"] = fields.get("subject") or fields.get("title") or fields.get("description")
 	return result
 
 
@@ -424,36 +425,10 @@ def get_activity_summary(
 					days[day]["abnormal"] = True
 
 	if refs_by_type.get("Observation") and frappe.has_permission("Observation", "read"):
-		references = list(refs_by_type["Observation"])
-		for observation in frappe.get_list(
-			"Observation",
-			or_filters={"name": ["in", references], "parent_observation": ["in", references]},
-			fields=["name", "parent_observation", "result_flag", "result_flag_color"],
-			limit_page_length=0,
-		):
-			flag = " ".join(
-				str(observation.get(field) or "") for field in ("result_flag", "result_flag_color")
-			).lower()
-			if any(
-				term in flag
-				for term in (
-					"high",
-					"low",
-					"abnormal",
-					"critical",
-					"out of range",
-					"red",
-					"amber",
-					"borderline",
-					"#e24c4c",
-					"#f2994a",
-				)
-			):
-				day = refs_by_type["Observation"].get(observation.name) or refs_by_type["Observation"].get(
-					observation.parent_observation
-				)
-				if day in days:
-					days[day]["abnormal"] = True
+		for name in get_abnormal_observations(list(refs_by_type["Observation"])):
+			day = refs_by_type["Observation"][name]
+			if day in days:
+				days[day]["abnormal"] = True
 	return [days[key] for key in sorted(days)]
 
 
@@ -468,6 +443,8 @@ def get_feed_for_dt(doctype: str, docname: str) -> list:
 	)
 	for record in result:
 		record.update(_reference_details(record))
+		if not record.get("summary"):
+			record["summary_fields"] = _subject_fields(record.get("subject"))
 	return result
 
 

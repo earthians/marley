@@ -26,6 +26,11 @@ const reducedMotion = () =>
 function valid(value) {
 	return toNumber(value) !== null;
 }
+function reading(row, key) {
+	const value = toNumber(row[key]);
+	if (value === null) return __("No reading");
+	return key === "temperature" ? Number(value.toFixed(1)) : value;
+}
 function time(row) {
 	return timestamp(`${row.signs_date || ""} ${row.signs_time || "00:00:00"}`);
 }
@@ -630,9 +635,7 @@ function seriesColor(index) {
 				  )}: ${config.series
 						.map(
 							series =>
-								`${series.label} ${
-									activeRow[series.key] ?? __("No reading")
-								}`,
+								`${series.label} ${reading(activeRow, series.key)}`,
 						)
 						.join(", ")}`
 				: ""

@@ -11,7 +11,8 @@ describe("format", () => {
 		expect(toNumber("0")).toBe(0);
 	});
 	it("converts Fahrenheit temperatures to Celsius", () => {
-		expect(temperatureInCelsius("98.6")).toBe(37);
+		expect(temperatureInCelsius("98.6")).toBeCloseTo(37, 5);
+		expect(temperatureInCelsius("99")).toBeGreaterThan(37.2);
 		expect(temperatureInCelsius("37.5")).toBe(37.5);
 		expect(temperatureInCelsius("")).toBe(null);
 	});

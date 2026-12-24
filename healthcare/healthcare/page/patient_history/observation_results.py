@@ -53,6 +53,8 @@ OBSERVATION_FIELDS = [
 	"posting_date",
 ]
 
+ABNORMAL_CATEGORIES = ("high", "low", "borderline", "abnormal")
+
 COMPARED_RESULT = re.compile(r"^\s*(<=|>=|<|>)?\s*([+-]?(?:\d[\d,]*(?:\.\d*)?|\.\d+))\s*$")
 
 BAND_WORDING = (
@@ -61,7 +63,7 @@ BAND_WORDING = (
 	("normal", r"\b(low|no|minimal)[ -]risk\b"),
 	("high", r"\bhigh|\babove\b|\belevated|\bincreased|\braised"),
 	("low", r"\blow|\bbelow\b|\bdecreased|\bdeficien"),
-	("normal", r"\bnormal|\bdesirable|\boptimal|\bnegative|\bnon[ -]?reactive"),
+	("normal", r"\bnormal|\bdesirable|\boptimal|\bnegative|\bno(n|t)?[ -]?reactive"),
 	("normal", r"\babsent|\bnot (detected|present)"),
 	("abnormal", r"\bpositive|\breactive|\bdetected|\bpresent"),
 )
@@ -82,6 +84,25 @@ def get_observation_results(names):
 	context = _get_context(roots, observations)
 
 	return {root.name: _build_root(root, children, context) for root in roots}
+
+
+def get_abnormal_observations(names):
+	if not names:
+		return set()
+
+	roots = frappe.get_list(
+		"Observation",
+		filters={"name": ["in", list(set(names))]},
+		fields=OBSERVATION_FIELDS,
+		limit_page_length=0,
+	)
+	children = _get_components(roots)
+	return {root.name for root in roots if any(_is_abnormal(leaf) for leaf in _get_leaves(root, children))}
+
+
+def _is_abnormal(row):
+	bands = _get_bands(row)
+	return get_result_category(row, bands, _get_normal_band(bands))[0] in ABNORMAL_CATEGORIES
 
 
 def _get_components(roots):
@@ -449,17 +470,34 @@ def _get_bounds(band):
 	)
 
 
+def _get_limits(band):
+	low, high = _get_bounds(band)
+	operator = None
+	if band and band.conditions and (low is not None or high is not None):
+		operator = SHORTHAND_CONDITION.match(band.conditions).group(1)
+	return low, operator != ">", high, operator != "<"
+
+
+def _is_above(value, high, high_inclusive, strict=False):
+	return high is not None and (value > high or (value == high and (strict or not high_inclusive)))
+
+
+def _is_below(value, low, low_inclusive, strict=False):
+	return low is not None and (value < low or (value == low and (strict or not low_inclusive)))
+
+
 def get_result_category(row, bands, normal):
 	if not has_value(row.result) or not bands:
 		return None, None
 
-	low, high = _get_bounds(normal)
+	limits = _get_limits(normal)
+	low, low_inclusive, high, high_inclusive = limits
 	operator, value = parse_number(row.result)
 	if row.permitted_data_type in NUMERIC_DATA_TYPES:
 		if value is None:
 			return None, None
 		if operator:
-			return _categorise_limit(operator, value, low, high), None
+			return _categorise_limit(operator, value, limits), None
 
 	numeric = row.permitted_data_type in NUMERIC_DATA_TYPES
 	doc = frappe._dict(row, result=str(value) if numeric and value is not None else row.result)
@@ -475,9 +513,9 @@ def get_result_category(row, bands, normal):
 		return category, wording
 
 	if value is not None:
-		if high is not None and value >= high:
+		if _is_above(value, high, high_inclusive):
 			return "high", wording
-		if low is not None and value <= low:
+		if _is_below(value, low, low_inclusive):
 			return "low", wording
 	if category:
 		return category, wording
@@ -496,16 +534,22 @@ def _is_evaluable(band):
 	)
 
 
-def _categorise_limit(operator, value, low, high):
+def _categorise_limit(operator, value, limits):
+	low, low_inclusive, high, high_inclusive = limits
+	strict = operator in ("<", ">")
 	if operator.startswith("<"):
-		if low is not None and value <= low:
+		if _is_below(value, low, low_inclusive, strict):
 			return "low"
-		if low is None and high is not None and value <= high:
+		if (
+			low is None
+			and high is not None
+			and (value < high or (value == high and (strict or high_inclusive)))
+		):
 			return "normal"
 	else:
-		if high is not None and value >= high:
+		if _is_above(value, high, high_inclusive, strict):
 			return "high"
-		if high is None and low is not None and value >= low:
+		if high is None and low is not None and (value > low or (value == low and (strict or low_inclusive))):
 			return "normal"
 
 

@@ -7,19 +7,20 @@ export function useActivity(patient, api) {
 		selectedDay = ref(null),
 		loading = ref(false),
 		error = ref(null);
-	let requestId = 0;
-	async function loadYears() {
-		const id = ++requestId;
+	let requestId = 0,
+		patientId = 0;
+	async function loadYears(id) {
 		try {
 			const result = ((await api.getActivityYears(patient.value)) || []).map(
 				Number,
 			);
-			if (id !== requestId) return;
+			if (id !== patientId) return false;
 			years.value = result;
 			year.value = years.value[0] || new Date().getFullYear();
 		} catch (e) {
-			if (id === requestId) error.value = e;
+			if (id === patientId) error.value = e;
 		}
+		return id === patientId;
 	}
 	async function load() {
 		if (!patient.value) {
@@ -48,14 +49,12 @@ export function useActivity(patient, api) {
 	watch(
 		patient,
 		async value => {
+			const id = ++patientId;
 			requestId++;
 			days.value = [];
 			selectedDay.value = null;
 			years.value = [];
-			if (value) {
-				await loadYears();
-				await load();
-			}
+			if (value && (await loadYears(id))) await load();
 		},
 		{ immediate: true },
 	);
