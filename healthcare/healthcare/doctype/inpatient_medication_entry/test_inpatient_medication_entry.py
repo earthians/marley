@@ -15,7 +15,15 @@ from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import
 	create_inpatient,
 	get_healthcare_service_unit,
 )
-from healthcare.tests.factories.inpatient import create_ipme, create_ipmo, make_stock_entry
+from healthcare.tests.factories.inpatient import (
+	DRUG,
+	create_ipme,
+	create_ipmo,
+	get_orders,
+	make_stock_entry,
+	receive_batch,
+)
+from healthcare.tests.test_medication_stock_entry import empty_drug_stock
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -181,6 +189,42 @@ class TestInpatientMedicationEntry(HealthcareTestSuite):
 
 		ipme.reload()
 		ipme.submit()
+
+	def batched_entry_for_yesterday(self):
+		"""Three doses of one, of a drug that is kept in batches."""
+		ipmo = frappe.new_doc("Inpatient Medication Order")
+		ipmo.patient = self.patient
+		ipmo.company = "_Test Company"
+		ipmo.start_date = add_days(getdate(), -1)
+		ipmo.add_order_entries({**get_orders(), "drug_code": DRUG, "drug_name": DRUG})
+		ipmo.submit()
+
+		date = add_days(getdate(), -1)
+		return create_ipme(
+			frappe._dict(from_date=date, to_date=date, item_code=DRUG, patient=self.patient), update_stock=1
+		)
+
+	def test_a_batched_drug_is_issued_from_the_batches_and_returned_on_cancel(self):
+		frappe.db.set_single_value("Stock Settings", "auto_create_serial_and_batch_bundle_for_outward", 0)
+		empty_drug_stock()
+		small = receive_batch("_TEST-BATCH-SMALL", add_days(getdate(), 10), qty=2)
+		large = receive_batch("_TEST-BATCH-LARGE", add_days(getdate(), 20), qty=10)
+		ipme = self.batched_entry_for_yesterday()
+		ipme.submit()
+
+		stock_entry = frappe.get_last_doc("Stock Entry", filters={"inpatient_medication_entry": ipme.name})
+		self.assertEqual([row.batch_no for row in stock_entry.items], [small, small, large])
+		self.assertEqual((batch_qty(small), batch_qty(large)), (0, 9))
+
+		ipme.reload()
+		ipme.cancel()
+		self.assertEqual((batch_qty(small), batch_qty(large)), (2, 10))
+
+
+def batch_qty(batch_no):
+	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	return get_batch_qty(batch_no, "Stores - _TC", DRUG)
 
 
 def empty_warehouse(warehouse, item_code):
