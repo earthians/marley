@@ -2,6 +2,8 @@
 # See license.txt
 
 
+from datetime import time, timedelta
+
 import frappe
 
 from healthcare.tests.utils import HealthcareTestSuite
@@ -20,6 +22,21 @@ class TestPractitionerSchedule(HealthcareTestSuite):
 	def test_maximum_appointments_above_slot_capacity_raises(self):
 		schedule = new_schedule_with_slot(maximum_appointments=99)
 		self.assertRaises(frappe.ValidationError, schedule.insert, ignore_permissions=True)
+
+	def test_midnight_slot_capacity(self):
+		for start, end in (
+			("00:00:00", "01:00:00"),
+			(timedelta(), timedelta(hours=1)),
+			(time(0), time(1)),
+			(timedelta(), "01:00:00"),
+		):
+			with self.subTest(start=start, end=end):
+				schedule = new_schedule_with_slot(maximum_appointments=2)
+				slot = schedule.time_slots[0]
+				slot.from_time, slot.to_time = start, end
+				schedule.validate()
+				slot.maximum_appointments = 3
+				self.assertRaises(frappe.ValidationError, schedule.validate)
 
 
 def new_schedule_with_slot(maximum_appointments=None):
