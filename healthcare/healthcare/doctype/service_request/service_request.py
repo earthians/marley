@@ -211,6 +211,7 @@ def make_clinical_procedure(service_request: str, appointment: str | None = None
 		return
 
 	service_request = frappe.get_cached_doc("Service Request", service_request)
+	service_request.check_permission("read")
 
 	if (
 		frappe.db.get_single_value("Healthcare Settings", "process_service_request_only_if_paid")
@@ -268,6 +269,7 @@ def make_lab_test(service_request: str) -> "Document | None":
 		return
 
 	service_request = frappe.get_cached_doc("Service Request", service_request)
+	service_request.check_permission("read")
 
 	if (
 		frappe.db.get_single_value("Healthcare Settings", "process_service_request_only_if_paid")
@@ -308,6 +310,7 @@ def make_observation(service_request: str, appointment: str | None = None) -> tu
 		return
 
 	service_request = frappe.get_cached_doc("Service Request", service_request)
+	service_request.check_permission("read")
 	lock_report_order(*get_order_reference(service_request))
 	validate_order_open(service_request.name, "Observation")
 
@@ -564,7 +567,7 @@ def check_observation_sample_exist(service_request):
 
 @frappe.whitelist()
 def make_appointment(
-	source_name: str, target_doc: "str | Document | None" = None, ignore_permissions: bool = False
+	source_name: str, target_doc: "str | Document | None" = None
 ) -> "Document":
 	def postprocess(source, target):
 		set_missing_values(source, target)
@@ -597,7 +600,6 @@ def make_appointment(
 		},
 		target_doc,
 		postprocess,
-		ignore_permissions=ignore_permissions,
 	)
 
 	return doc
