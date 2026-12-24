@@ -4,6 +4,7 @@
 
 import datetime
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
@@ -20,6 +21,7 @@ from healthcare.healthcare.doctype.patient_appointment.patient_appointment impor
 	get_procedure_prescribed,
 	invoice_appointment,
 	make_encounter,
+	send_appointment_reminder,
 	update_appointment_status,
 	update_status,
 )
@@ -1171,6 +1173,58 @@ class TestPatientAppointment(HealthcareTestSuite):
 				appointment_date=nowdate(),
 				appointment_time="13:20:00",
 			)
+
+
+class TestAppointmentReminder(HealthcareTestSuite):
+	def setUp(self):
+		super().setUp()
+		frappe.db.delete("Patient Appointment")
+		frappe.db.set_value("Patient", "_Test Patient", "mobile", "9876543210")
+		frappe.db.set_single_value(
+			"Healthcare Settings",
+			{
+				"send_appointment_reminder": 1,
+				"remind_before": "02:00:00",
+				"appointment_reminder_msg": "Visit {{ doc.name }}",
+			},
+		)
+
+	def test_reminder_is_sent_once_for_a_visit_in_the_window(self):
+		due = self.appointment_in(hours=1)
+		self.appointment_in(hours=3)
+
+		self.assertEqual(self.send_reminders(), [f"Visit {due}"])
+		self.assertEqual(frappe.db.get_value("Patient Appointment", due, "reminded"), 1)
+		self.assertEqual(self.send_reminders(), [])
+
+	def test_no_reminder_for_a_visit_that_is_over(self):
+		for status in ("Closed", "No Show", "Cancelled"):
+			with self.subTest(status=status):
+				frappe.db.set_value("Patient Appointment", self.appointment_in(hours=1), "status", status)
+				self.assertEqual(self.send_reminders(), [])
+				frappe.db.delete("Patient Appointment")
+
+	def test_no_reminder_without_a_remind_before_time(self):
+		frappe.db.set_single_value("Healthcare Settings", "remind_before", None)
+		self.appointment_in(hours=1)
+
+		self.assertEqual(self.send_reminders(), [])
+
+	def appointment_in(self, hours):
+		start = add_to_date(now_datetime(), hours=hours)
+		return create_appointment(
+			"_Test Patient",
+			"_Test Healthcare Practitioner 2",
+			appointment_date=start.date(),
+			appointment_time=start.strftime("%H:%M:%S"),
+		).name
+
+	def send_reminders(self):
+		with patch(
+			"healthcare.healthcare.doctype.patient_appointment.patient_appointment.send_sms"
+		) as send_sms:
+			send_appointment_reminder()
+		return [call.args[1] for call in send_sms.call_args_list]
 
 
 def create_practitioner_availability(
