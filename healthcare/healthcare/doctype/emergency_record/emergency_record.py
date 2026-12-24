@@ -66,8 +66,14 @@ class EmergencyRecord(Document):
 	def set_patient_age(self):
 		if not self.patient:
 			return
+<<<<<<< HEAD
 		age = frappe.get_cached_doc("Patient", self.patient).calculate_age()
 		self.patient_age = age.get("age_in_string") if age else None
+=======
+		age = frappe.get_cached_doc("Patient", self.patient).get_age()
+		if age:
+			self.patient_age = age
+>>>>>>> c7d61aa (fix(emergency-record): use calendar age in Emergency Records)
 
 	def set_consultation_defaults(self):
 		if not self.attending_practitioner:
