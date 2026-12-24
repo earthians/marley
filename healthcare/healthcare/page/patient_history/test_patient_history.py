@@ -1,0 +1,252 @@
+# Copyright (c) 2026, ESS LLP and contributors
+
+import frappe
+
+from healthcare.healthcare.page.patient_history import patient_history
+from healthcare.healthcare.page.patient_history.observation_results import (
+	classify_wording,
+	get_abnormal_observations,
+	get_observation_results,
+	get_result_category,
+	parse_number,
+)
+from healthcare.healthcare.page.patient_history.patient_history import _clean_text, _subject_fields
+from healthcare.tests.utils import HealthcareTestSuite
+
+
+class TestPatientHistoryText(HealthcareTestSuite):
+	def test_feed_text_does_not_contain_html_markup_or_entities(self):
+		cleaned = _clean_text("<div>Consult&nbsp;<b>review</b><br>follow-up &lt;i&gt;note&lt;/i&gt;</div>")
+
+		self.assertNotIn("<", cleaned)
+		self.assertNotIn("&nbsp;", cleaned)
+		self.assertNotIn("&lt;", cleaned)
+		self.assertEqual(cleaned, "Consult review. follow-up note")
+		self.assertEqual(_clean_text("Diagnosis: eGFR < 30"), "Diagnosis: eGFR < 30")
+
+	def test_subject_is_split_into_labelled_fields(self):
+		subject = (
+			"<strong>Healthcare Practitioner:</strong>HLC-PRAC-0001<br>"
+			"<strong>Lab Tests:</strong><br><table><td>Observation</td><td>Comments</td>"
+			"<tr><td>24 HOURS URINE V.M.A.</td><td>Check closely.</td></tr></table><br>"
+			"<strong>Notes:</strong><br>"
+		)
+
+		self.assertEqual(
+			_subject_fields(subject),
+			[
+				{"label": "Healthcare Practitioner", "value": "HLC-PRAC-0001"},
+				{"label": "Lab Tests", "value": "24 HOURS URINE V.M.A. · Check closely."},
+			],
+		)
+
+
+class TestPatientHistoryPermissions(HealthcareTestSuite):
+	def test_activity_endpoints_require_patient_read(self):
+		user = "patient-history-no-access@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{"doctype": "User", "email": user, "first_name": "No Access", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+
+		calls = (
+			lambda: patient_history.get_feed("_Test Patient"),
+			lambda: patient_history.get_feed_count("_Test Patient"),
+			lambda: patient_history.get_patient_encounter_markers("_Test Patient"),
+			lambda: patient_history.get_activity_years("_Test Patient"),
+			lambda: patient_history.get_activity_summary("_Test Patient", "2026-01-01", "2026-12-31"),
+		)
+		frappe.set_user(user)
+		try:
+			for call in calls:
+				with self.assertRaises(frappe.PermissionError):
+					call()
+		finally:
+			frappe.set_user("Administrator")
+
+
+class TestObservationResults(HealthcareTestSuite):
+	def test_components_at_any_depth_share_one_timeline_record(self):
+		panel, sub_panel, leaf = self.make_nested_panel("5")
+
+		for name in (leaf, sub_panel, panel):
+			frappe.get_doc("Observation", name).submit()
+
+		self.assertEqual(
+			frappe.get_all(
+				"Patient Medical Record",
+				filters={"reference_name": ["in", [panel, sub_panel, leaf]]},
+				pluck="reference_name",
+			),
+			[panel],
+		)
+
+		tree = get_observation_results([panel])[panel]
+		nested = tree["children"][0]
+		self.assertEqual((nested["name"], nested["level"]), (sub_panel, 2))
+		self.assertEqual(nested["children"][0]["name"], leaf)
+		self.assertEqual(nested["children"][0]["result"], "5")
+
+	def test_result_is_compared_to_its_normal_range_and_the_previous_result(self):
+		template = make_template(
+			"_Test History Banded",
+			ranges=[
+				{"conditions": "<200", "short_interpretation": "Desirable"},
+				{"reference_from": "200", "reference_to": "239", "short_interpretation": "Borderline high"},
+				{"conditions": ">239", "short_interpretation": "Very high"},
+			],
+		)
+		first = make_observation(template, result="180", time_of_result="2026-01-01 10:00:00")
+		first.submit()
+		expected = {
+			"150": ("normal", "down"),
+			"210": ("borderline", "up"),
+			"239.5": ("high", "up"),
+			"300": ("high", "up"),
+			"180": ("normal", "same"),
+			"<100": ("normal", None),
+			"<=200": (None, None),
+		}
+		for result, (flag, change) in expected.items():
+			with self.subTest(result=result):
+				current = make_observation(template, result=result, time_of_result="2026-02-01 10:00:00")
+				row = get_observation_results([current.name])[current.name]
+				self.assertEqual(row["flag"], flag)
+				self.assertEqual(row["range"]["text"], "<200")
+				self.assertEqual(row["previous"]["name"], first.name)
+				self.assertEqual(row["previous"]["change"], change)
+
+	def test_result_beyond_every_band_is_compared_to_the_normal_limit(self):
+		template = make_template(
+			"_Test History Open Banded",
+			ranges=[
+				{"conditions": "<200", "short_interpretation": "Desirable"},
+				{"reference_from": "200", "reference_to": "239", "short_interpretation": "Borderline high"},
+			],
+		)
+		for result, flag in {"300": "high", "220": "borderline", "150": "normal"}.items():
+			with self.subTest(result=result):
+				observation = make_observation(template, result=result)
+				row = get_observation_results([observation.name])[observation.name]
+				self.assertEqual(row["flag"], flag)
+
+	def test_lone_range_is_the_normal_range(self):
+		template = make_template(
+			"_Test History Lone Range", ranges=[{"reference_from": "1", "reference_to": "6"}]
+		)
+		for result, flag in {
+			"0.5": "low",
+			"4": "normal",
+			"6": "normal",
+			"25": "high",
+			"<5": None,
+			"<1": "low",
+			"<=1": None,
+			">=6": None,
+			">6": "high",
+		}.items():
+			with self.subTest(result=result):
+				observation = make_observation(template, result=result)
+				row = get_observation_results([observation.name])[observation.name]
+				self.assertEqual(row["flag"], flag)
+
+	def test_band_wording(self):
+		for wording, category in {
+			"Near/above optimal": "borderline",
+			"Optimal": "normal",
+			"Low risk": "normal",
+			"Abnormal": "abnormal",
+			"Very high": "high",
+			"Hypertriglyceridemic": None,
+			"Positive": "abnormal",
+			"Reactive": "abnormal",
+			"Non-reactive": "normal",
+			"Not reactive": "normal",
+			"Not detected": "normal",
+		}.items():
+			with self.subTest(wording=wording):
+				self.assertEqual(classify_wording(wording), category)
+
+	def test_flagged_select_band_keeps_its_indicator(self):
+		normal = frappe._dict(options="Absent", short_interpretation="Normal")
+		flagged = frappe._dict(options="Seen", short_interpretation="Seen", show_indicator_on_report=1)
+		unflagged = frappe._dict(options="Trace", short_interpretation="Trace")
+		bands = [normal, flagged, unflagged]
+		for result, flag in {"Absent": "normal", "Seen": "abnormal", "Trace": None}.items():
+			with self.subTest(result=result):
+				row = frappe._dict(result=result, permitted_data_type="Select")
+				self.assertEqual(get_result_category(row, bands, normal)[0], flag)
+
+	def test_parse_number(self):
+		self.assertEqual(parse_number("1,200.5"), (None, 1200.5))
+		self.assertEqual(parse_number("<5"), ("<", 5.0))
+		self.assertEqual(parse_number("12-15"), (None, None))
+		self.assertEqual(parse_number(None), (None, None))
+
+	def test_abnormal_grandchild_marks_its_panel(self):
+		leaf = make_template(
+			"_Test History Ranged Leaf", ranges=[{"reference_from": "1", "reference_to": "6"}]
+		)
+		sub_panel = make_template("_Test History Ranged Sub Panel", components=[leaf])
+		panel = make_template("_Test History Ranged Panel", components=[sub_panel])
+
+		flagged = {}
+		for result in ("4", "25"):
+			panel_name = make_observation(panel, has_component=1).name
+			sub_panel_name = make_observation(sub_panel, has_component=1, parent_observation=panel_name).name
+			leaf_name = make_observation(leaf, parent_observation=sub_panel_name, result=result).name
+			flagged[result] = panel_name
+
+		self.assertEqual(get_abnormal_observations(list(flagged.values())), {flagged["25"]})
+
+		frappe.db.set_value("Observation", leaf_name, "status", "Entered in Error")
+		self.assertEqual(get_abnormal_observations(list(flagged.values())), set())
+
+	def make_nested_panel(self, result):
+		leaf = make_template("_Test History Leaf")
+		sub_panel = make_template("_Test History Sub Panel", components=[leaf])
+		panel = make_template("_Test History Panel", components=[sub_panel])
+
+		panel_name = make_observation(panel, has_component=1).name
+		sub_panel_name = make_observation(sub_panel, has_component=1, parent_observation=panel_name).name
+		leaf_name = make_observation(leaf, parent_observation=sub_panel_name, result=result).name
+		return panel_name, sub_panel_name, leaf_name
+
+
+def make_template(name, components=None, ranges=None):
+	if frappe.db.exists("Observation Template", name):
+		return name
+
+	template = frappe.get_doc(
+		{
+			"doctype": "Observation Template",
+			"observation": name,
+			"abbr": frappe.scrub(name),
+			"item_code": name,
+			"item_group": "Services",
+			"observation_category": "Laboratory",
+			"has_component": 1 if components else 0,
+			"permitted_data_type": "" if components else "Quantity",
+			"observation_component": [
+				{"observation_template": component, "abbr": frappe.scrub(component)}
+				for component in components or []
+			],
+			"observation_reference_range": [
+				{"applies_to": "All", "age": "All", "permitted_data_type": "Quantity", **row}
+				for row in ranges or []
+			],
+		}
+	)
+	return template.insert(ignore_permissions=True).name
+
+
+def make_observation(template, **fields):
+	return frappe.get_doc(
+		{
+			"doctype": "Observation",
+			"observation_template": template,
+			"patient": "_Test Patient",
+			"company": "_Test Company",
+			**fields,
+		}
+	).insert(ignore_permissions=True)
