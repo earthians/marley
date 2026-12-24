@@ -761,10 +761,11 @@ def new_observation(**kwargs: str) -> str:
 def record_observation_result(values: str) -> None:
 	values = json.loads(values)
 	if values:
-		values = [dict(t) for t in {tuple(d.items()) for d in values}]
+		# a value typed again after another one is sent again, so the last copy of a row is the one that counts
+		values = [dict(t) for t in reversed(dict.fromkeys(tuple(d.items()) for d in reversed(values)))]
 		for val in values:
 			if not val.get("observation"):
-				return
+				continue
 			observation_doc = frappe.get_doc("Observation", val["observation"])
 			# Numeric-typed controls submit a JSON number rather than a
 			# string; normalize once so comparisons/storage stay consistent.
@@ -783,7 +784,7 @@ def record_observation_result(values: str) -> None:
 						indicator="orange",
 						alert=True,
 					)
-					return
+					continue
 
 			# "result" is only present in val when the client's result control
 			# itself changed (see set_result_n_name in observation_widget.js) —
