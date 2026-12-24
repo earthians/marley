@@ -436,6 +436,7 @@ def load_result_format(lab_test, template, prescription, invoice):
 def get_employee_by_user_id(user_id: str):
 	emp_id = frappe.db.exists("Employee", {"user_id": user_id})
 	if emp_id:
+		frappe.has_permission("Employee", "read", emp_id, throw=True)
 		return frappe.get_doc("Employee", emp_id)
 	return None
 
