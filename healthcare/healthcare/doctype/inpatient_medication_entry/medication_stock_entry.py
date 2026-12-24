@@ -29,6 +29,9 @@ class MedicationStockEntry:
 		self.source = medication_entry.warehouse
 		self.cost_center = frappe.get_cached_value("Company", self.company, "cost_center")
 		self.expense_account = get_account(None, "expense_account", "Healthcare Settings", self.company)
+		# What this entry has already taken, by (batch_no, warehouse). The quantities
+		# are negative, because ERPNext adds them to the stock it finds.
+		self.taken_batches = {}
 
 	def create(self):
 		self.validate()
@@ -57,8 +60,63 @@ class MedicationStockEntry:
 			self.add_item(stock_entry, order, allocation)
 
 	def allocate(self, order):
-		"""One row for the whole dose, leaving batches to ERPNext."""
-		return [frappe._dict(qty=flt(order.dosage))]
+		"""Earliest expiry first, so short-dated stock moves before it lapses.
+		Whatever the batches cannot cover is left on the last of them, for the
+		negative stock settings to rule on."""
+		required = flt(order.dosage)
+
+		# ERPNext reads a quantity of 0 as all the stock there is, so a dose without
+		# a quantity is not picked for: the Stock Entry refuses its row instead.
+		if required <= 0 or not self.picks_batches(order.drug_code):
+			return [frappe._dict(qty=required)]
+
+		allocations = self.available_batches(order.drug_code, required) or self.last_batch_taken(
+			order.drug_code
+		)
+		if not allocations:
+			return [frappe._dict(qty=required)]
+
+		shortfall = required - sum(flt(batch.qty) for batch in allocations)
+		if shortfall > 0:
+			allocations[-1].qty = flt(allocations[-1].qty) + shortfall
+
+		for batch in allocations:
+			self.take_batch(order.drug_code, batch.batch_no, batch.qty)
+
+		return allocations
+
+	def picks_batches(self, drug):
+		"""Whether batches are picked here, rather than left to ERPNext."""
+		return bool(frappe.get_cached_value("Item", drug, "has_batch_no"))
+
+	def available_batches(self, drug, required):
+		from erpnext.stock.doctype.serial_and_batch_bundle.serial_and_batch_bundle import (
+			get_auto_batch_nos,
+		)
+
+		# Availability is read as of now, to match the Stock Entry this builds:
+		# the entry carries no posting time, and a date without one is rejected.
+		return get_auto_batch_nos(
+			frappe._dict(
+				item_code=drug,
+				warehouse=self.source,
+				qty=required,
+				based_on="Expiry",
+				already_picked_batches=self.taken_batches,
+			)
+		)
+
+	def take_batch(self, drug, batch_no, qty):
+		taken = self.taken_batches.setdefault(
+			(batch_no, self.source),
+			frappe._dict(item_code=drug, batch_no=batch_no, warehouse=self.source, qty=0),
+		)
+		taken.qty -= flt(qty)
+
+	def last_batch_taken(self, drug):
+		"""Where a dose goes once the doses before it have used up every batch."""
+		taken = [batch.batch_no for batch in self.taken_batches.values() if batch.item_code == drug]
+		return [frappe._dict(batch_no=batch_no, qty=0) for batch_no in taken[-1:]]
 
 	def add_item(self, stock_entry, order, allocation):
 		row = stock_entry.append("items")
@@ -90,6 +148,12 @@ class MedicationIssue(MedicationStockEntry):
 
 	purpose = "Material Issue"
 
+	def picks_batches(self, drug):
+		"""Where the site lets ERPNext pick the batches, it does so by the site's own rule."""
+		return super().picks_batches(drug) and not frappe.db.get_single_value(
+			"Stock Settings", "auto_create_serial_and_batch_bundle_for_outward"
+		)
+
 
 class ServiceUnitTransfer(MedicationStockEntry):
 	"""Drugs move to the warehouse of the bed the patient occupies, and are
@@ -116,32 +180,3 @@ class ServiceUnitTransfer(MedicationStockEntry):
 
 	def target_for(self, service_unit):
 		return bed_warehouse(service_unit) if service_unit else None
-
-	def allocate(self, order):
-		"""Earliest expiry first, so short-dated stock moves before it lapses.
-		Whatever the batches cannot cover is left on the last of them, for the
-		negative stock settings to rule on."""
-		if not frappe.get_cached_value("Item", order.drug_code, "has_batch_no"):
-			return super().allocate(order)
-
-		required = flt(order.dosage)
-		allocations = self.available_batches(order.drug_code, required)
-		if not allocations:
-			return super().allocate(order)
-
-		shortfall = required - sum(flt(batch.qty) for batch in allocations)
-		if shortfall > 0:
-			allocations[-1].qty = flt(allocations[-1].qty) + shortfall
-
-		return allocations
-
-	def available_batches(self, drug, required):
-		from erpnext.stock.doctype.serial_and_batch_bundle.serial_and_batch_bundle import (
-			get_auto_batch_nos,
-		)
-
-		# Availability is read as of now, to match the Stock Entry this builds:
-		# the entry carries no posting time, and a date without one is rejected.
-		return get_auto_batch_nos(
-			frappe._dict(item_code=drug, warehouse=self.source, qty=required, based_on="Expiry")
-		)
