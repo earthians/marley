@@ -8,6 +8,8 @@ const methods = {
 		"healthcare.healthcare.page.patient_history.patient_history.get_activity_years",
 	getDoctypes:
 		"healthcare.healthcare.page.patient_history.patient_history.get_patient_history_doctypes",
+	getDocumentTypeColors:
+		"healthcare.healthcare.page.patient_history.patient_history.get_document_type_colors",
 	getVitals: "healthcare.healthcare.utils.get_patient_vitals",
 	getPatient: "frappe.client.get",
 	getPatientDetail:
@@ -32,6 +34,7 @@ export const api = {
 	getActivitySummary: args => call(methods.getActivitySummary, args),
 	getActivityYears: patient => call(methods.getActivityYears, { patient }),
 	getDoctypes: () => call(methods.getDoctypes),
+	getDocumentTypeColors: () => call(methods.getDocumentTypeColors),
 	getVitals: patient => call(methods.getVitals, { patient }),
 	getPatient: patient =>
 		call(methods.getPatient, { doctype: "Patient", name: patient }),

@@ -33,7 +33,11 @@ const props = defineProps({
 				v-for="record in group.records"
 				:key="record.name || record.reference_name"
 			>
-				<ObservationRecord v-if="record.observation" :record="record" />
+				<ObservationRecord
+					v-if="record.observation"
+					:record="record"
+					:api="api"
+				/>
 				<TimelineRecord v-else :record="record" :api="api" />
 			</template>
 		</div>

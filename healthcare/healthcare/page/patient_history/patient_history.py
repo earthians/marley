@@ -448,6 +448,28 @@ def get_feed_for_dt(doctype: str, docname: str) -> list:
 	return result
 
 
+DEFAULT_DOCUMENT_TYPE_COLORS = {
+	"Patient Encounter": "Sky",
+	"Vital Signs": "Emerald",
+	"Observation": "Amber",
+	"Clinical Procedure": "Indigo",
+	"Lab Test": "Teal",
+	"Therapy Session": "Violet",
+	"Inpatient Medication Order": "Rose",
+	"Discharge Summary": "Slate",
+}
+
+
+@frappe.whitelist()
+def get_document_type_colors() -> dict:
+	settings = frappe.get_single("Patient History Settings")
+	return {
+		entry.document_type: entry.color.lower()
+		for entry in [*settings.standard_doctypes, *settings.custom_doctypes]
+		if entry.color
+	}
+
+
 @frappe.whitelist()
 def get_patient_history_doctypes():
 	document_types = []

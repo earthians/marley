@@ -7,6 +7,7 @@
  "field_order": [
   "document_type",
   "date_fieldname",
+  "color",
   "add_edit_fields",
   "selected_fields"
  ],
@@ -39,12 +40,19 @@
    "label": "Date Fieldname",
    "read_only": 1,
    "reqd": 1
+  },
+  {
+   "fieldname": "color",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Color",
+   "options": "\nSky\nEmerald\nAmber\nIndigo\nTeal\nViolet\nRose\nSlate"
   }
  ],
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2025-12-25 09:36:42.563914",
+ "modified": "2026-12-24 12:45:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Patient History Standard Document Type",

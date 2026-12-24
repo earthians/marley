@@ -2,6 +2,7 @@
 import OpenDocumentButton from "./OpenDocumentButton.vue";
 import { ref, watch } from "vue";
 import RecordBody from "./RecordBody.vue";
+import { useDocumentTypeColors } from "../composables/useDocumentTypeColors.js";
 const props = defineProps({
 	record: { type: Object, required: true },
 	initiallyExpanded: Boolean,
@@ -63,19 +64,7 @@ const initials = (
 	.map(part => part[0])
 	.join("")
 	.toUpperCase();
-const typeColors = {
-	"Patient Encounter": "sky",
-	"Vital Signs": "emerald",
-	Observation: "amber",
-	"Clinical Procedure": "indigo",
-	"Lab Test": "teal",
-	"Therapy Session": "violet",
-	"Inpatient Medication Order": "rose",
-	"Discharge Summary": "slate",
-};
-function typeColor(type) {
-	return typeColors[type] || "slate";
-}
+const typeColor = useDocumentTypeColors(props.api);
 function openDocument() {
 	frappe.set_route(
 		"Form",

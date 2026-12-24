@@ -65,6 +65,24 @@ class TestPatientHistoryPermissions(HealthcareTestSuite):
 			frappe.set_user("Administrator")
 
 
+class TestPatientHistoryColors(HealthcareTestSuite):
+	def test_document_type_colors_come_from_settings(self):
+		settings = frappe.get_single("Patient History Settings")
+		row = next(
+			entry for entry in settings.standard_doctypes if entry.document_type == "Patient Encounter"
+		)
+		row.color = "Rose"
+		for entry in settings.standard_doctypes:
+			if entry.document_type == "Vital Signs":
+				entry.color = None
+		settings.save()
+
+		colors = patient_history.get_document_type_colors()
+
+		self.assertEqual(colors["Patient Encounter"], "rose")
+		self.assertNotIn("Vital Signs", colors)
+
+
 class TestObservationResults(HealthcareTestSuite):
 	def test_components_at_any_depth_share_one_timeline_record(self):
 		panel, sub_panel, leaf = self.make_nested_panel("5")

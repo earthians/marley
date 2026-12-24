@@ -1055,11 +1055,19 @@ html:has(body[data-route="patient_history"]) {
 	font-size: var(--text-xs);
 }
 
+#page-patient_history .ph-record.emerald {
+	--ph-tone: #10b981;
+}
+
 #page-patient_history .ph-record.emerald .ph-record-node,
 #page-patient_history .ph-record.emerald .ph-type-tag {
 	border-color: #10b981;
 	background: #ecfdf5;
 	color: #047857;
+}
+
+#page-patient_history .ph-record.amber {
+	--ph-tone: #f59e0b;
 }
 
 #page-patient_history .ph-record.amber .ph-record-node,
@@ -1069,11 +1077,19 @@ html:has(body[data-route="patient_history"]) {
 	color: #b45309;
 }
 
+#page-patient_history .ph-record.indigo {
+	--ph-tone: #818cf8;
+}
+
 #page-patient_history .ph-record.indigo .ph-record-node,
 #page-patient_history .ph-record.indigo .ph-type-tag {
 	border-color: #818cf8;
 	background: #eef2ff;
 	color: #4338ca;
+}
+
+#page-patient_history .ph-record.teal {
+	--ph-tone: #2dd4bf;
 }
 
 #page-patient_history .ph-record.teal .ph-record-node,
@@ -1083,11 +1099,19 @@ html:has(body[data-route="patient_history"]) {
 	color: #0f766e;
 }
 
+#page-patient_history .ph-record.slate {
+	--ph-tone: #94a3b8;
+}
+
 #page-patient_history .ph-record.slate .ph-record-node,
 #page-patient_history .ph-record.slate .ph-type-tag {
 	border-color: #94a3b8;
 	background: #f1f5f9;
 	color: #475569;
+}
+
+#page-patient_history .ph-record.sky {
+	--ph-tone: #7dd3fc;
 }
 
 #page-patient_history .ph-record.sky .ph-record-node,
@@ -1097,11 +1121,19 @@ html:has(body[data-route="patient_history"]) {
 	color: #0369a1;
 }
 
+#page-patient_history .ph-record.violet {
+	--ph-tone: #c4b5fd;
+}
+
 #page-patient_history .ph-record.violet .ph-record-node,
 #page-patient_history .ph-record.violet .ph-type-tag {
 	border-color: #c4b5fd;
 	background: #f5f3ff;
 	color: #6d28d9;
+}
+
+#page-patient_history .ph-record.rose {
+	--ph-tone: #fda4af;
 }
 
 #page-patient_history .ph-record.rose .ph-record-node,

@@ -42,12 +42,12 @@ body[data-theme="dark"] #page-patient_history .ph-observation {
 	z-index: 1;
 	width: 12px;
 	height: 12px;
-	border: 2px solid #f59e0b;
+	border: 2px solid var(--ph-tone, #f59e0b);
 	border-radius: 50%;
 	background: var(--ph-surface);
 }
 #page-patient_history .ph-observation-node.is-expanded {
-	background: #f59e0b;
+	background: var(--ph-tone, #f59e0b);
 }
 #page-patient_history .ph-observation h3,
 #page-patient_history .ph-observation h4,

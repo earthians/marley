@@ -7,6 +7,7 @@ import RecordBody from "./RecordBody.vue";
 import ResultFlag from "./ResultFlag.vue";
 import ResultRange from "./ResultRange.vue";
 import ResultValue from "./ResultValue.vue";
+import { useDocumentTypeColors } from "../composables/useDocumentTypeColors.js";
 import {
 	abnormalOnly,
 	allTests,
@@ -19,7 +20,11 @@ import {
 } from "../utils/observation";
 
 const pillLimit = 4;
-const props = defineProps({ record: { type: Object, required: true } });
+const props = defineProps({
+	record: { type: Object, required: true },
+	api: { type: Object, default: null },
+});
+const typeColor = useDocumentTypeColors(props.api);
 const expanded = ref(false),
 	onlyAbnormal = ref(false);
 
@@ -70,7 +75,10 @@ function openDocument() {
 }
 </script>
 <template>
-	<article class="ph-record ph-observation amber">
+	<article
+		class="ph-record ph-observation"
+		:class="typeColor(record.reference_doctype)"
+	>
 		<div class="ph-observation-node" :class="{ 'is-expanded': expanded }"></div>
 		<div class="ph-record-card">
 			<header class="ph-record-header">
