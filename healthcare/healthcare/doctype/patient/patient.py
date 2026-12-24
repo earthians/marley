@@ -185,7 +185,7 @@ class Patient(Document):
 
 	def get_age(self):
 		age = self.age
-		if not age:
+		if age is None:
 			return
 		age_str = f"{age.years!s} {_('Year(s)')} {age.months!s} {_('Month(s)')} {age.days!s} {_('Day(s)')}"
 		return age_str
