@@ -41,6 +41,30 @@ from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestServiceRequest(HealthcareTestSuite):
+
+	def test_make_functions_need_permission_on_the_service_request(self):
+		from healthcare.healthcare.doctype.service_request.service_request import make_lab_test
+
+		encounter = create_encounter_with_order(
+			"_Test Patient",
+			"_Test Healthcare Practitioner 2",
+			"lab_test_prescription",
+			frappe.get_doc("Lab Test Template", "_Test Lab Test - Sensitivity"),
+			submit=True,
+		)
+		sr = frappe.db.get_value(
+			"Service Request",
+			{"order_group": encounter.name, "template_dt": "Lab Test Template"},
+			"name",
+		)
+		self.assertTrue(sr)
+
+		frappe.set_user(_user_without_healthcare_access())
+		try:
+			self.assertRaises(frappe.PermissionError, make_lab_test, sr)
+			self.assertRaises(frappe.PermissionError, make_appointment, sr)
+		finally:
+			frappe.set_user("Administrator")
 	def test_service_request_creation_on_encounter_submission(self):
 		patient = "_Test Patient"
 		practitioner = "_Test Healthcare Practitioner 2"
@@ -885,3 +909,11 @@ def refer_to_practitioner(encounter, practitioner=None, appointment_type=None):
 	]
 
 	create_patient_referral(encounter.name, references)
+
+
+def _user_without_healthcare_access(email="_test_no_healthcare@example.com"):
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{"doctype": "User", "email": email, "first_name": "No Healthcare", "send_welcome_email": 0}
+		).insert(ignore_permissions=True)
+	return email
