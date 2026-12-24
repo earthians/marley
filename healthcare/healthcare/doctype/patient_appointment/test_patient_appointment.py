@@ -3,6 +3,7 @@
 
 
 import datetime
+import json
 
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
@@ -15,6 +16,8 @@ from healthcare.healthcare.doctype.patient_appointment.patient_appointment impor
 	check_is_new_patient,
 	check_payment_reqd,
 	get_availability_data,
+	get_events,
+	get_procedure_prescribed,
 	invoice_appointment,
 	make_encounter,
 	update_appointment_status,
@@ -41,6 +44,50 @@ class TestPatientAppointment(HealthcareTestSuite):
 
 		self.patient = "_Test Patient"
 		self.practitioner = "_Test Healthcare Practitioner 2"
+
+	def test_calendar_event_spans_the_appointment(self):
+		appointment = create_appointment(self.patient, self.practitioner, appointment_time="10:30:00")
+		events = {event.name: event for event in get_events(nowdate(), nowdate())}
+
+		start = datetime.datetime.combine(getdate(), datetime.time(10, 30))
+		self.assertEqual(events[appointment.name].start, start)
+		self.assertEqual(events[appointment.name].end, start + datetime.timedelta(minutes=15))
+
+	def test_calendar_event_takes_the_appointment_type_color(self):
+		appointment = create_appointment(
+			self.patient, self.practitioner, appointment_type="_Test Colored Appointment Type"
+		)
+		events = {event.name: event for event in get_events(nowdate(), nowdate())}
+		self.assertEqual(events[appointment.name].color, "#ff0000")
+
+	def test_calendar_applies_list_and_dict_filters(self):
+		appointment = create_appointment(self.patient, self.practitioner)
+		other_practitioner = [["Patient Appointment", "practitioner", "!=", self.practitioner]]
+
+		def event_names(filters):
+			return [event.name for event in get_events(nowdate(), nowdate(), json.dumps(filters))]
+
+		self.assertIn(appointment.name, event_names({"practitioner": self.practitioner}))
+		self.assertIn(appointment.name, event_names({"practitioner": ["=", self.practitioner]}))
+		self.assertNotIn(appointment.name, event_names(other_practitioner))
+
+	def test_calendar_refuses_users_who_cannot_read_appointments(self):
+		with self.set_user("test_user@marleyhealth.io"):
+			with self.assertRaises(frappe.PermissionError):
+				get_events(nowdate(), nowdate())
+
+	def test_prescribed_procedures_skip_booked_ones(self):
+		procedure = "_Test Procedure - Knee Surgery and Rehab"
+		encounter = create_encounter(
+			self.patient,
+			self.practitioner,
+			procedure_prescription=[
+				{"procedure": procedure},
+				{"procedure": procedure, "appointment_booked": 1},
+			],
+		)
+		rows = [row for row in get_procedure_prescribed(self.patient) if row[2] == encounter.name]
+		self.assertEqual([(row[1], row[3]) for row in rows], [(procedure, self.practitioner)])
 
 	def test_weekday_availability_has_no_slots_on_a_day_it_skips(self):
 		from healthcare.healthcare.doctype.patient_appointment.patient_appointment import (

@@ -40,6 +40,7 @@ class BootStrapTestData:
 		self.make_therapy_types()
 		self.make_therapy_plan_templates()
 		self.make_therapy_package_prices()
+		self.make_assessment_templates()
 		self.make_medication_classes()
 		self.make_medications()
 		self.make_treatment_plan_templates()
@@ -414,6 +415,18 @@ class BootStrapTestData:
 		]
 		self.make_records(["title"], pricing_rules)
 
+	def make_assessment_templates(self):
+		parameter = {"doctype": "Patient Assessment Parameter", "assessment_parameter": "_Test Mobility"}
+		self.make_records(["assessment_parameter"], [parameter])
+		template = {
+			"doctype": "Patient Assessment Template",
+			"assessment_name": "_Test Assessment Template",
+			"scale_min": 0,
+			"scale_max": 5,
+			"parameters": [{"assessment_parameter": "_Test Mobility"}],
+		}
+		self.make_records(["assessment_name"], [template])
+
 	def make_therapy_types(self):
 		records = [
 			{
@@ -437,6 +450,7 @@ class BootStrapTestData:
 		self.make_records(["therapy_type"], records)
 
 	def make_exercise_types(self):
+		self.make_records(["body_part"], [{"doctype": "Body Part", "body_part": "_Test Knee"}])
 		records = [
 			{
 				"doctype": "Exercise Type",
@@ -447,7 +461,12 @@ class BootStrapTestData:
 						"description": "Squat and Rise",
 					},
 				],
-			}
+			},
+			{
+				"doctype": "Exercise Type",
+				"exercise_name": "_Test Knee Bend",
+				"body_parts": [{"body_part": "_Test Knee"}],
+			},
 		]
 		self.make_records(["exercise_name"], records)
 
@@ -772,6 +791,14 @@ class BootStrapTestData:
 			},
 			{
 				"doctype": "Appointment Type",
+				"appointment_type": "_Test Colored Appointment Type",
+				"allow_booking_for": "Practitioner",
+				"medical_department": "_Test Medical Department",
+				"default_duration": 20,
+				"color": "#ff0000",
+			},
+			{
+				"doctype": "Appointment Type",
 				"appointment_type": "_Test Appointment Type for Department",
 				"allow_booking_for": "Department",
 				"medical_department": "_Test Medical Department",
@@ -944,6 +971,12 @@ class BootStrapTestData:
 				"doctype": "User",
 				"email": "test_user_0@marleyhealth.io",
 				"first_name": "test_user_0",
+				"password": "password",
+			},
+			{
+				"doctype": "User",
+				"email": "web_form_patient@marleyhealth.io",
+				"first_name": "web_form_patient",
 				"password": "password",
 			},
 			{
@@ -1121,6 +1154,15 @@ class BootStrapTestData:
 				"first_name": "_Test Patient 1",
 				"sex": "Male",
 				"customer_group": "Individual",
+			},
+			{
+				"doctype": "Patient",
+				"name": "_Test Web Form Patient",
+				"first_name": "_Test Web Form Patient",
+				"sex": "Female",
+				"customer_group": "Individual",
+				"email": "web_form_patient@marleyhealth.io",
+				"invite_user": 0,
 			},
 			{
 				"doctype": "Patient",

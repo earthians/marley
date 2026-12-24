@@ -169,14 +169,9 @@ class Patient(Document):
 		self.set_full_name()
 		name = self.patient_name
 		if frappe.db.get_value("Patient", name):
-			count = frappe.db.sql(
-				"""select ifnull(MAX(CAST(SUBSTRING_INDEX(name, ' ', -1) AS UNSIGNED)), 0) from tabPatient
-				 where name like %s""",
-				f"%{name} - %",
-				as_list=1,
-			)[0][0]
-			count = cint(count) + 1
-			return f"{name} - {cstr(count)}"
+			duplicates = frappe.get_all("Patient", filters={"name": ["like", f"%{name} - %"]}, pluck="name")
+			count = max((cint(duplicate.rsplit(" ", 1)[-1]) for duplicate in duplicates), default=0)
+			return f"{name} - {cstr(count + 1)}"
 
 		return name
 
@@ -397,18 +392,14 @@ def make_invoice(patient, company):
 @frappe.whitelist()
 def get_patient_detail(patient: str) -> dict:
 	frappe.has_permission("Patient", "read", patient, throw=True)
-	patient_dict = frappe.db.sql("""select * from tabPatient where name=%s""", (patient), as_dict=1)
-	if not patient_dict:
+	details = frappe.db.get_value("Patient", patient, "*", as_dict=True)
+	if not details:
 		frappe.throw(_("Patient not found"))
-	vital_sign = frappe.db.sql(
-		"""select * from `tabVital Signs` where patient=%s
-		order by signs_date desc limit 1""",
-		(patient),
-		as_dict=1,
+	vital_sign = frappe.db.get_value(
+		"Vital Signs", {"patient": patient}, "*", order_by="signs_date desc", as_dict=True
 	)
 
-	details = patient_dict[0]
 	if vital_sign:
-		vital_sign[0].pop("inpatient_record")
-		details.update(vital_sign[0])
+		vital_sign.pop("inpatient_record")
+		details.update(vital_sign)
 	return details
