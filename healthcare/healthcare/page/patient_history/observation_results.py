@@ -55,6 +55,8 @@ OBSERVATION_FIELDS = [
 
 ABNORMAL_CATEGORIES = ("high", "low", "borderline", "abnormal")
 
+INVALID_STATUSES = ["Cancelled", "Entered in Error"]
+
 COMPARED_RESULT = re.compile(r"^\s*(<=|>=|<|>)?\s*([+-]?(?:\d[\d,]*(?:\.\d*)?|\.\d+))\s*$")
 
 BAND_WORDING = (
@@ -101,6 +103,8 @@ def get_abnormal_observations(names):
 
 
 def _is_abnormal(row):
+	if row.status in INVALID_STATUSES:
+		return False
 	bands = _get_bands(row)
 	return get_result_category(row, bands, _get_normal_band(bands))[0] in ABNORMAL_CATEGORIES
 
@@ -115,7 +119,7 @@ def _get_components(roots):
 			"Observation",
 			filters={
 				"parent_observation": ["in", level],
-				"status": ["!=", "Cancelled"],
+				"status": ["not in", INVALID_STATUSES],
 				"docstatus": ["!=", 2],
 			},
 			fields=OBSERVATION_FIELDS,
@@ -170,6 +174,7 @@ def _get_context(roots, observations):
 					if row.reference_doctype == "Sample Collection"
 				},
 				["name", "collected_time", "sample_details"],
+				frappe.get_list,
 			)
 		},
 		approvers=_get_approvers(roots),
@@ -177,11 +182,11 @@ def _get_context(roots, observations):
 	)
 
 
-def _get_rows(doctype, names, fields):
+def _get_rows(doctype, names, fields, query=frappe.get_all):
 	names = [name for name in names if name]
 	if not names:
 		return []
-	return frappe.get_all(doctype, filters={"name": ["in", names]}, fields=fields)
+	return query(doctype, filters={"name": ["in", names]}, fields=fields, limit_page_length=0)
 
 
 def _get_approvers(roots):
@@ -502,14 +507,16 @@ def get_result_category(row, bands, normal):
 	numeric = row.permitted_data_type in NUMERIC_DATA_TYPES
 	doc = frappe._dict(row, result=str(value) if numeric and value is not None else row.result)
 	matched = match_reference_band(doc, bands)
+	nearest = False
 	if not matched and value is not None:
 		matched = _get_nearest_band(bands, normal, value)
+		nearest = bool(matched)
 
 	wording = _get_band_wording(matched) if matched else ""
 	category = classify_wording(wording)
 	if matched and matched == normal:
 		return "normal", matched.short_interpretation
-	if category in ("normal", "borderline"):
+	if category in ("normal", "borderline") and not nearest:
 		return category, wording
 
 	if value is not None:

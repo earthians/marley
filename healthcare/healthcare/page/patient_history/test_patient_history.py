@@ -22,6 +22,7 @@ class TestPatientHistoryText(HealthcareTestSuite):
 		self.assertNotIn("&nbsp;", cleaned)
 		self.assertNotIn("&lt;", cleaned)
 		self.assertEqual(cleaned, "Consult review. follow-up note")
+		self.assertEqual(_clean_text("Diagnosis: eGFR < 30"), "Diagnosis: eGFR < 30")
 
 	def test_subject_is_split_into_labelled_fields(self):
 		subject = (
@@ -115,6 +116,20 @@ class TestObservationResults(HealthcareTestSuite):
 				self.assertEqual(row["previous"]["name"], first.name)
 				self.assertEqual(row["previous"]["change"], change)
 
+	def test_result_beyond_every_band_is_compared_to_the_normal_limit(self):
+		template = make_template(
+			"_Test History Open Banded",
+			ranges=[
+				{"conditions": "<200", "short_interpretation": "Desirable"},
+				{"reference_from": "200", "reference_to": "239", "short_interpretation": "Borderline high"},
+			],
+		)
+		for result, flag in {"300": "high", "220": "borderline", "150": "normal"}.items():
+			with self.subTest(result=result):
+				observation = make_observation(template, result=result)
+				row = get_observation_results([observation.name])[observation.name]
+				self.assertEqual(row["flag"], flag)
+
 	def test_lone_range_is_the_normal_range(self):
 		template = make_template(
 			"_Test History Lone Range", ranges=[{"reference_from": "1", "reference_to": "6"}]
@@ -179,10 +194,13 @@ class TestObservationResults(HealthcareTestSuite):
 		for result in ("4", "25"):
 			panel_name = make_observation(panel, has_component=1).name
 			sub_panel_name = make_observation(sub_panel, has_component=1, parent_observation=panel_name).name
-			make_observation(leaf, parent_observation=sub_panel_name, result=result)
+			leaf_name = make_observation(leaf, parent_observation=sub_panel_name, result=result).name
 			flagged[result] = panel_name
 
 		self.assertEqual(get_abnormal_observations(list(flagged.values())), {flagged["25"]})
+
+		frappe.db.set_value("Observation", leaf_name, "status", "Entered in Error")
+		self.assertEqual(get_abnormal_observations(list(flagged.values())), set())
 
 	def make_nested_panel(self, result):
 		leaf = make_template("_Test History Leaf")

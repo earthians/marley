@@ -31,7 +31,9 @@ const delta = computed(() => {
 	const series = props.config.series[0],
 		current = toNumber(props.row[series.key]),
 		before = toNumber(props.previous?.[series.key]);
-	return current !== null && before !== null ? current - before : null;
+	return current !== null && before !== null
+		? Number((current - before).toFixed(1))
+		: null;
 });
 </script>
 <template>
@@ -55,7 +57,7 @@ const delta = computed(() => {
 			<em :class="`is-${status(series).toLowerCase()}`">{{ status(series) }}</em>
 		</div>
 		<footer v-if="delta !== null" :class="delta <= 0 ? 'is-good' : 'is-bad'">
-			{{ delta >= 0 ? "▲ +" : "▼ " }}{{ delta.toFixed(0) }}
+			{{ delta >= 0 ? "▲ +" : "▼ " }}{{ delta }}
 			{{ __("vs previous reading") }}
 		</footer>
 	</div>

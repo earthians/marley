@@ -1444,6 +1444,16 @@ def eval_condition_and_formula(d, data):
 		frappe.throw(message, title=_("Error in formula"))
 
 
+def flatten_component_rows(obs_dict):
+	rows = []
+	for row in obs_dict.get(obs_dict.get("observation")) or []:
+		if row.get("has_component"):
+			rows.extend(flatten_component_rows(row))
+		else:
+			rows.append(row)
+	return rows
+
+
 def get_observations_for_medical_record(observation, parent_observation=None):
 	if not observation:
 		return
@@ -1469,6 +1479,7 @@ def get_observations_for_medical_record(observation, parent_observation=None):
 	else:
 		child_observations = get_child_observations(obs_doc)
 		obs_dict, _obs_length = return_child_observation_data_as_dict(child_observations, obs_doc)
+		obs_dict[obs_dict["observation"]] = flatten_component_rows(obs_dict)
 
 		if len(obs_dict) > 0:
 			out_data.append(obs_dict)

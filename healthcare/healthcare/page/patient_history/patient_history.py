@@ -26,7 +26,7 @@ def _clean_text(value, max_length=160):
 	text = re.sub(r"(?i)</tr\s*>", "; ", text)
 	text = re.sub(r"(?i)<br\s*/?>|</p\s*>", ". ", text)
 	text = strip_html_tags(text)
-	text = strip_html_tags(unescape(text)).replace("<", "").replace(">", "")
+	text = strip_html_tags(unescape(text))
 	text = re.sub(r"\s+", " ", text.replace("\xa0", " ")).strip()
 	if len(text) > max_length:
 		text = text[: max_length - 1].rstrip() + "…"

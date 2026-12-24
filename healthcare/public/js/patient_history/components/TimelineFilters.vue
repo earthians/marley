@@ -18,13 +18,6 @@ async function loadOptions() {
 	}
 }
 onMounted(loadOptions);
-function doctypeChanged(types) {
-	if (props.filters.day) {
-		props.filters.day = null;
-		props.filters.from = null;
-		props.filters.to = null;
-	}
-}
 function clearDay() {
 	if (
 		props.filters.day &&
@@ -45,7 +38,6 @@ function clearAll() {
 				v-model="filters.doctypes"
 				:options="options"
 				:error="loadError"
-				@update:model-value="doctypeChanged"
 				@retry="loadOptions"
 			/>
 		</div>
