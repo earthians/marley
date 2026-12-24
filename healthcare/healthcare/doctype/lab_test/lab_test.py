@@ -143,6 +143,11 @@ def create_multiple(doctype: str, docname: str):
 			title=_("Insufficient Data"),
 		)
 
+	if doctype == "Sales Invoice":
+		frappe.has_permission("Sales Invoice", "read", docname, throw=True)
+	elif doctype == "Patient Encounter":
+		frappe.has_permission("Patient Encounter", "write", docname, throw=True)
+
 	lab_test_created = False
 	if doctype == "Sales Invoice":
 		lab_test_created = create_lab_test_from_invoice(docname)
