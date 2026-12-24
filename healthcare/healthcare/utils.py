@@ -40,7 +40,7 @@ from healthcare.healthcare.doctype.inpatient_occupancy.rent_invoice import (
 	update_rent_invoice,
 	validate_rent_invoice,
 )
-from healthcare.healthcare.doctype.lab_test.lab_test import create_multiple
+from healthcare.healthcare.doctype.lab_test.lab_test import _create_lab_tests
 from healthcare.healthcare.doctype.observation.observation import new_observation
 from healthcare.healthcare.doctype.observation_template.observation_template import (
 	get_observation_template_details,
@@ -1165,7 +1165,7 @@ def manage_invoice_submit_cancel(doc, method):
 
 	if method == "on_submit":
 		if frappe.db.get_single_value("Healthcare Settings", "create_lab_test_on_si_submit"):
-			create_multiple("Sales Invoice", doc.name)
+			_create_lab_tests("Sales Invoice", doc.name)
 
 		# handle insurance
 		post_transfer_journal_entry_and_update_coverage(doc)

@@ -148,6 +148,13 @@ def create_multiple(doctype: str, docname: str):
 	elif doctype == "Patient Encounter":
 		frappe.has_permission("Patient Encounter", "write", docname, throw=True)
 
+	_create_lab_tests(doctype, docname)
+
+
+def _create_lab_tests(doctype: str, docname: str):
+	# Internal worker: no permission check. The whitelisted create_multiple guards
+	# the external surface; billing submits (Sales Invoice on_submit) call this
+	# directly with the system's own authority.
 	lab_test_created = False
 	if doctype == "Sales Invoice":
 		lab_test_created = create_lab_test_from_invoice(docname)
