@@ -31,6 +31,7 @@ from healthcare.healthcare.doctype.service_request.service_request import (
 	set_service_request_status,
 	update_service_request_status,
 )
+from healthcare.healthcare.utils import get_service_requests_to_invoice
 from healthcare.tests.factories.billing import invoice_service_request
 from healthcare.tests.factories.encounters import (
 	create_encounter_with_order,
@@ -253,6 +254,15 @@ class TestServiceRequest(HealthcareTestSuite):
 		credit_note.cancel()
 		service_request.reload()
 		self.assertEqual((service_request.billing_status, service_request.qty_invoiced), ("Invoiced", 1))
+
+	def test_partly_invoiced_order_bills_only_the_quantity_left(self):
+		service_request, template = order_observation_template()
+		service_request.db_set("quantity", 5)
+		self.assertEqual(get_billable_qty(service_request), 5)
+
+		invoice_service_request("_Test Patient", service_request, template, "observation")
+
+		self.assertEqual(get_billable_qty(service_request), 4)
 
 	def test_rebilling_a_credited_order_moves_its_work_off_the_credited_invoice(self):
 		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
@@ -786,6 +796,13 @@ def order_observation_template(template="_Test Observation without Sample"):
 	)
 	name = frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
 	return frappe.get_doc("Service Request", name), template
+
+
+def get_billable_qty(service_request):
+	"""The quantity of the order that a new invoice for its patient bills."""
+	patient = frappe.get_doc("Patient", service_request.patient)
+	orders = get_service_requests_to_invoice(patient, service_request.company)
+	return sum(order["qty"] for order in orders if order["reference_name"] == service_request.name)
 
 
 def invoice_orders(orders):
