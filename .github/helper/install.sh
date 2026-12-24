@@ -53,6 +53,9 @@ sed -i 's/schedule:/# schedule:/g' Procfile
 sed -i 's/socketio:/# socketio:/g' Procfile
 sed -i 's/redis_socketio:/# redis_socketio:/g' Procfile
 
+# ERPNext's supplier portal build uses Frappe's Studio frontend dependencies.
+yarn --cwd apps/frappe/studio/frontend install --frozen-lockfile
+
 bench get-app payments --branch "${branchtoclone}"
 bench get-app https://github.com/frappe/erpnext --branch "${branchtoclone}"
 bench get-app healthcare "${GITHUB_WORKSPACE}"
