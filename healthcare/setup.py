@@ -1081,7 +1081,7 @@ def setup_service_request_masters():
 			"doctype": "Code System",
 			"uri": "http://hl7.org/fhir/request-intent",
 			"is_fhir_defined": 1,
-			"code_system": _("Intent"),
+			"code_system": "Intent",
 			"description": _(
 				"Codes indicating the degree of authority/intentionality associated with a request."
 			),
@@ -1094,7 +1094,7 @@ def setup_service_request_masters():
 			"doctype": "Code System",
 			"uri": "http://hl7.org/fhir/request-priority",
 			"is_fhir_defined": 1,
-			"code_system": _("Priority"),
+			"code_system": "Priority",
 			"description": _("Identifies the level of importance to be assigned to actioning the request."),
 			"oid": "2.16.840.1.113883.4.642.4.116",
 			"experimental": 1,
