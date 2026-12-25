@@ -3,6 +3,7 @@
 
 
 import json
+import re
 from html import unescape
 
 import frappe
@@ -115,11 +116,14 @@ def format_clinical_note_preview(note, fields):
 				label = "Recorded by"
 				value = get_fullname(note.owner)
 		if value:
-			text = " ".join(unescape(strip_html(str(value).replace("<br>", " "))).split())
-			if len(text) > 160:
-				text = text[:160].rstrip() + "…"
+			text = str(value)
+			if fieldname == "note":
+				text = re.sub(r"<br\b[^>]*>|</(?:div|li|p|tr)>", "\n", text, flags=re.IGNORECASE)
+				text = unescape(strip_html(text))
+			text = text.strip()
 			if text:
-				lines.append(f"<strong>{escape_html(_(label))}</strong> {escape_html(text)}")
+				formatted_text = "<br>".join(escape_html(line) for line in text.splitlines())
+				lines.append(f"<strong>{escape_html(_(label))}</strong> {formatted_text}")
 	return "<br>".join(lines)
 
 
