@@ -123,7 +123,7 @@ def format_clinical_note_preview(note, fields):
 			text = text.strip()
 			if text:
 				formatted_text = "<br>".join(escape_html(line) for line in text.splitlines())
-				lines.append(f"<strong>{escape_html(_(label))}</strong> {formatted_text}")
+				lines.append(f"<strong>{escape_html(_(label))}:</strong> {formatted_text}")
 	return "<br>".join(lines)
 
 
