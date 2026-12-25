@@ -105,7 +105,7 @@ function openDocument() {
 					:key="field.label"
 					class="ph-record-field"
 				>
-					<dt>{{ __(field.label) }}</dt>
+					<dt>{{ __(field.label) }}{{ isClinicalNote ? ":" : "" }}</dt>
 					<dd>{{ field.value }}</dd>
 				</div>
 			</dl>
