@@ -391,9 +391,7 @@ def _set_summary_fields(record):
 @frappe.whitelist()
 def get_feed_count(name: str, document_types: str | None = None, date_range: str | None = None) -> int:
 	frappe.has_permission("Patient", "read", name, throw=True)
-	return len(
-		_get_visible_history_rows(name, get_filters(name, document_types, date_range), ["name"])
-	)
+	return len(_get_visible_history_rows(name, get_filters(name, document_types, date_range), ["name"]))
 
 
 @frappe.whitelist()
@@ -424,7 +422,9 @@ def get_activity_summary(
 	frappe.has_permission("Patient", "read", patient, throw=True)
 	filters = get_filters(patient, document_types, [from_date, to_date])
 	rows = _get_visible_history_rows(
-		patient, filters, ["communication_date", "reference_doctype", "reference_name"],
+		patient,
+		filters,
+		["communication_date", "reference_doctype", "reference_name"],
 		order_by="communication_date asc",
 	)
 	days = defaultdict(lambda: {"date": None, "total": 0, "by_type": {}, "abnormal": False})

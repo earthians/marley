@@ -8,7 +8,9 @@ const props = defineProps({
 	initiallyExpanded: Boolean,
 	api: { type: Object, required: true },
 });
-const isClinicalNote = computed(() => props.record.reference_doctype === "Clinical Note");
+const isClinicalNote = computed(
+	() => props.record.reference_doctype === "Clinical Note",
+);
 const expanded = ref(Boolean(props.initiallyExpanded && !isClinicalNote.value));
 const loading = ref(false),
 	markup = ref(""),
@@ -79,16 +81,18 @@ function openDocument() {
 		<div class="ph-record-node">{{ initials[0] || "•" }}</div>
 		<div class="ph-record-card">
 			<header class="ph-record-header">
-				<span class="ph-type-tag">{{ record.reference_doctype }}</span
-				><button class="ph-record-id" type="button" @click="openDocument">
+				<span class="ph-type-tag">{{ record.reference_doctype }}</span><button
+					class="ph-record-id"
+					type="button"
+					@click="openDocument"
+				>
 					{{ record.reference_name }} ↗</button
 				><time>{{
 					moment(record.communication_date).format("DD MMM YYYY, hh:mm A")
 				}}</time>
 			</header>
 			<div class="ph-practitioner">
-				<span class="ph-practitioner-avatar">{{ initials }}</span
-				><strong>{{
+				<span class="ph-practitioner-avatar">{{ initials }}</span><strong>{{
 					record.practitioner_name || record.owner || __("Care team")
 				}}</strong
 				><span v-if="record.department" class="ph-department">{{
@@ -141,8 +145,7 @@ function openDocument() {
 								/></svg
 						></span>
 						<div>
-							<strong>{{ __("Record details") }}</strong
-							><small
+							<strong>{{ __("Record details") }}</strong><small
 								>{{ record.reference_doctype }} ·
 								{{ record.reference_name }}</small
 							>
@@ -155,8 +158,10 @@ function openDocument() {
 						<RecordBody :markup="markup" />
 					</div>
 					<div v-else-if="loadError" class="ph-record-details-error">
-						<span>{{ loadError }}</span
-						><button type="button" @click="retryLoad">
+						<span>{{ loadError }}</span><button
+							type="button"
+							@click="retryLoad"
+						>
 							{{ __("Try again") }}
 						</button>
 					</div>
@@ -174,8 +179,7 @@ function openDocument() {
 					:aria-expanded="expanded"
 					@click="toggle"
 				>
-					<span>{{ expanded ? __("Show less") : __("Show more") }}</span
-					><svg
+					<span>{{ expanded ? __("Show less") : __("Show more") }}</span><svg
 						class="ph-toggle-chevron"
 						viewBox="0 0 20 20"
 						aria-hidden="true"
