@@ -19,6 +19,7 @@ from frappe.utils import (
 	get_link_to_form,
 	get_time,
 	getdate,
+	now_datetime,
 )
 
 from erpnext.setup.doctype.employee.employee import is_holiday
@@ -1158,19 +1159,17 @@ def make_encounter(source_name: str, target_doc: Document | None = None) -> Docu
 
 def send_appointment_reminder():
 	if frappe.db.get_single_value("Healthcare Settings", "send_appointment_reminder"):
-		remind_before = datetime.datetime.strptime(
-			frappe.db.get_single_value("Healthcare Settings", "remind_before"), "%H:%M:%S"
-		)
-		reminder_dt = datetime.datetime.now() + datetime.timedelta(
-			hours=remind_before.hour, minutes=remind_before.minute, seconds=remind_before.second
+		now = now_datetime()
+		remind_before = (
+			frappe.db.get_single_value("Healthcare Settings", "remind_before") or datetime.timedelta()
 		)
 
 		appointment_list = frappe.db.get_all(
 			"Patient Appointment",
 			{
-				"appointment_datetime": ["between", (datetime.datetime.now(), reminder_dt)],
+				"appointment_datetime": ["between", (now, now + remind_before)],
 				"reminded": 0,
-				"status": ["!=", "Cancelled"],
+				"status": ["in", ("Scheduled", "Open", "Confirmed")],
 			},
 		)
 
