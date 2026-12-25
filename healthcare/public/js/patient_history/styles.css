@@ -126,6 +126,10 @@
 	overflow-wrap: anywhere;
 	word-break: break-word;
 }
+#page-patient-history .ph-clinical-note-fields .ph-record-field dd {
+	display: block;
+	white-space: pre-wrap;
+}
 #page-patient-history .ph-document-table-scroll {
 	max-width: 100%;
 	overflow-x: auto;

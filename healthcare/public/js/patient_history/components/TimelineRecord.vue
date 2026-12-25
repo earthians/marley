@@ -98,6 +98,7 @@ function openDocument() {
 			<dl
 				v-if="record.summary_fields?.length"
 				class="ph-record-summary ph-record-fields"
+				:class="{ 'ph-clinical-note-fields': isClinicalNote }"
 			>
 				<div
 					v-for="field in record.summary_fields"

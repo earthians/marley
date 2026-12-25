@@ -535,9 +535,13 @@ def _clinical_note_fields(note, fields):
 			elif "practitioner" in note and note.owner:
 				label = "Recorded by"
 				value = get_fullname(note.owner)
-		text = _clean_text(value)
-		if text:
-			preview.append({"label": label, "value": text})
+		if value:
+			text = str(value)
+			if fieldname == "note":
+				text = re.sub(r"<br\b[^>]*>|</(?:div|li|p|tr)>", "\n", text, flags=re.IGNORECASE)
+				text = unescape(strip_html_tags(text))
+			if text := text.strip():
+				preview.append({"label": label, "value": text})
 	return preview
 
 
