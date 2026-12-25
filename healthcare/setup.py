@@ -1231,6 +1231,18 @@ def get_patient_history_config():
 				{"label": "Review Details", "fieldname": "encounter_comment", "fieldtype": "Small Text"},
 			],
 		),
+		"Clinical Note": (
+			"posting_date",
+			[
+				{"label": "Clinical Note Type", "fieldname": "clinical_note_type", "fieldtype": "Link"},
+				{"label": "Practitioner", "fieldname": "practitioner", "fieldtype": "Link"},
+				{"label": "Note", "fieldname": "note", "fieldtype": "Text Editor"},
+				{"label": "Focus", "fieldname": "fdar_focus", "fieldtype": "Data"},
+				{"label": "Data", "fieldname": "fdar_data", "fieldtype": "Small Text"},
+				{"label": "Action", "fieldname": "fdar_action", "fieldtype": "Small Text"},
+				{"label": "Response", "fieldname": "fdar_response", "fieldtype": "Small Text"},
+			],
+		),
 		"Clinical Procedure": (
 			"start_date",
 			[
