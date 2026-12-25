@@ -80,7 +80,9 @@ def create_medical_record(doc, method=None):
 
 	reference = get_medical_record_reference(doc)
 
-	if frappe.db.exists("Patient Medical Record", {"reference_name": reference}):
+	if frappe.db.exists(
+		"Patient Medical Record", {"reference_doctype": doc.doctype, "reference_name": reference}
+	):
 		if doc.doctype == "Observation" and reference:
 			update_medical_record(doc, reference=reference)
 		return
@@ -112,7 +114,10 @@ def update_medical_record(doc, method=None, reference=None):
 
 	medical_record_id = frappe.db.exists(
 		"Patient Medical Record",
-		{"reference_name": reference or get_medical_record_reference(doc)},
+		{
+			"reference_doctype": doc.doctype,
+			"reference_name": reference or get_medical_record_reference(doc),
+		},
 	)
 
 	if medical_record_id:
@@ -127,7 +132,9 @@ def delete_medical_record(doc, method=None):
 	if not medical_record_required:
 		return
 
-	record = frappe.db.exists("Patient Medical Record", {"reference_name": doc.name})
+	record = frappe.db.exists(
+		"Patient Medical Record", {"reference_doctype": doc.doctype, "reference_name": doc.name}
+	)
 	if record:
 		frappe.delete_doc("Patient Medical Record", record, force=1)
 

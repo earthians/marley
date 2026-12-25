@@ -1,6 +1,6 @@
 <script setup>
 import OpenDocumentButton from "./OpenDocumentButton.vue";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import RecordBody from "./RecordBody.vue";
 import { useDocumentTypeColors } from "../composables/useDocumentTypeColors.js";
 const props = defineProps({
@@ -8,14 +8,15 @@ const props = defineProps({
 	initiallyExpanded: Boolean,
 	api: { type: Object, required: true },
 });
-const expanded = ref(Boolean(props.initiallyExpanded));
+const isClinicalNote = computed(() => props.record.reference_doctype === "Clinical Note");
+const expanded = ref(Boolean(props.initiallyExpanded && !isClinicalNote.value));
 const loading = ref(false),
 	markup = ref(""),
 	fetched = ref(false),
 	loadError = ref("");
 
 async function loadRecord() {
-	if (fetched.value || loading.value) return;
+	if (isClinicalNote.value || fetched.value || loading.value) return;
 	loading.value = true;
 	loadError.value = "";
 	try {
@@ -35,7 +36,7 @@ async function loadRecord() {
 watch(
 	() => props.record.name,
 	() => {
-		expanded.value = Boolean(props.initiallyExpanded);
+		expanded.value = Boolean(props.initiallyExpanded && !isClinicalNote.value);
 		loading.value = false;
 		markup.value = "";
 		fetched.value = false;
@@ -112,7 +113,7 @@ function openDocument() {
 			</div>
 			<Transition name="ph-record-details">
 				<section
-					v-if="expanded"
+					v-if="expanded && !isClinicalNote"
 					class="ph-record-details"
 					:aria-label="__('Record details')"
 					aria-live="polite"
@@ -166,6 +167,7 @@ function openDocument() {
 			<footer class="ph-record-actions">
 				<button
 					type="button"
+					v-if="!isClinicalNote"
 					class="ph-toggle-record"
 					:class="{ 'is-expanded': expanded }"
 					:aria-expanded="expanded"
