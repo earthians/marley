@@ -164,7 +164,8 @@ frappe.ui.form.on("Therapy Session", {
 	},
 
 	practitioner: async function (frm) {
-		const { practitioner, department, therapy_type } = frm.doc;
+		const request_id = next_department_request(frm);
+		const { practitioner, department } = frm.doc;
 		if (!practitioner) {
 			return frm.set_value("department", "");
 		}
@@ -174,11 +175,7 @@ frappe.ui.form.on("Therapy Session", {
 			practitioner,
 			"department",
 		);
-		if (
-			frm.doc.practitioner === practitioner &&
-			frm.doc.department === department &&
-			frm.doc.therapy_type === therapy_type
-		) {
+		if (request_id === frm.department_request_id && frm.doc.department === department) {
 			return frm.set_value("department", message?.department || "");
 		}
 	},
@@ -204,6 +201,7 @@ frappe.ui.form.on("Therapy Session", {
 						company: data.message.company,
 						duration: data.message.duration,
 					};
+					next_department_request(frm);
 					return frm.set_value(values);
 				},
 			});
@@ -211,6 +209,7 @@ frappe.ui.form.on("Therapy Session", {
 	},
 
 	therapy_type: function (frm) {
+		const request_id = next_department_request(frm);
 		if (frm.doc.therapy_type) {
 			frappe.call({
 				method: "frappe.client.get",
@@ -222,7 +221,9 @@ frappe.ui.form.on("Therapy Session", {
 					frm.set_value("duration", data.message.default_duration);
 					frm.set_value("rate", data.message.rate);
 					frm.set_value("service_unit", data.message.healthcare_service_unit);
-					frm.set_value("department", data.message.medical_department);
+					if (request_id === frm.department_request_id) {
+						frm.set_value("department", data.message.medical_department);
+					}
 					frm.doc.exercises = [];
 					$.each(data.message.exercises, function (_i, e) {
 						let exercise = frm.add_child("exercises");
@@ -252,6 +253,11 @@ frappe.ui.form.on("Therapy Session", {
 		}
 	},
 });
+
+function next_department_request(frm) {
+	frm.department_request_id = (frm.department_request_id ?? 0) + 1;
+	return frm.department_request_id;
+}
 
 let calculate_age = function (birth) {
 	const birth_date = moment(birth, "YYYY-MM-DD", true);
