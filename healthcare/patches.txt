@@ -53,3 +53,4 @@ healthcare.patches.v16_0.add_patient_to_sales_invoice_item
 healthcare.patches.v16_0.set_invoiced_on_billed_walk_in_results
 healthcare.patches.v16_0.check_out_beds_left_by_a_transfer
 healthcare.patches.v16_0.create_clinical_questionnaires
+healthcare.patches.v16_0.add_clinical_notes_to_patient_history

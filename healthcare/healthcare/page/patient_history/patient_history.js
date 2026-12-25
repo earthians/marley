@@ -169,6 +169,10 @@ class PatientHistory {
 		let i;
 		for (i = 0; i < data.length; i++) {
 			if (data[i].reference_doctype) {
+				const doctype = data[i].reference_doctype;
+				const docname = data[i].reference_name;
+				const is_clinical_note = doctype === "Clinical Note";
+				const escaped_name = frappe.utils.escape_html(docname);
 				let label = "";
 				if (data[i].subject) {
 					label += "<br/>" + data[i].subject;
@@ -186,16 +190,14 @@ class PatientHistory {
 				let time_line_heading = data[i].practitioner
 					? `${data[i].practitioner} `
 					: ``;
-				time_line_heading +=
-					data[i].reference_doctype +
-					" - " +
-					`<a onclick="frappe.set_route('Form', '${data[i].reference_doctype}', '${data[i].reference_name}');">
-						${data[i].reference_name}
-					</a>`;
+				const document_link = is_clinical_note
+					? frappe.utils.get_form_link(doctype, docname, true)
+					: `<a onclick="frappe.set_route('Form', '${doctype}', '${docname}');">${docname}</a>`;
+				time_line_heading += `${doctype} - ${document_link}`;
 
 				details += `
 					<div data-toggle='pill' class='patient_doc_menu'
-						data-doctype='${data[i].reference_doctype}' data-docname='${data[i].reference_name}'>
+						data-doctype='${doctype}' data-docname='${escaped_name}'>
 						<div class='col-sm-12 d-flex border-bottom py-3'>`;
 
 				if (data[i].imgsrc) {
@@ -210,6 +212,14 @@ class PatientHistory {
 					</span>`;
 				}
 
+				const expand_button = is_clinical_note
+					? ""
+					: `<div align='center'>
+						<a class='btn octicon octicon-chevron-down btn-default btn-xs btn-more'
+							data-doctype='${doctype}' data-docname='${escaped_name}'>
+						</a>
+					</div>`;
+
 				details +=
 					`<div class='d-flex flex-column width-full'>
 						<div>
@@ -221,13 +231,9 @@ class PatientHistory {
 								</span>
 						</div>
 						<div class='frappe-card p-5 mt-3'>
-							<span class='${data[i].reference_name} document-id'>${label}
+							<span class='${escaped_name} document-id'>${label}
 							<br>
-								<div align='center'>
-									<a class='btn octicon octicon-chevron-down btn-default btn-xs btn-more'
-										data-doctype='${data[i].reference_doctype}' data-docname='${data[i].reference_name}'>
-									</a>
-								</div>
+								${expand_button}
 							</span>
 
 							<span class='document-html' hidden data-fetched='0'>
