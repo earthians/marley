@@ -2,6 +2,9 @@ import frappe
 
 
 def execute():
+	if not frappe.db.exists("DocType", "Portal Settings"):
+		return
+
 	items_to_remove = ["/personal-details", "/lab-test", "/prescription", "/patient-appointments"]
 
 	portal_settings = frappe.get_single("Portal Settings")
