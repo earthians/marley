@@ -8,6 +8,9 @@ from frappe.utils import get_bench_path
 
 
 def get_context(context):
+	if not frappe.db.get_single_value("Healthcare Settings", "enable_patient_portal"):
+		frappe.throw(_("Page not found"), frappe.DoesNotExistError)
+
 	portal_entry = get_patient_portal_menu_entry()
 
 	if not portal_entry or not portal_entry.get("enabled"):
