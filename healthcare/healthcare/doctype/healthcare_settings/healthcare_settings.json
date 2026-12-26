@@ -88,6 +88,7 @@
   "clinical_questionnaire_alerts_section",
   "clinical_questionnaire_alert_role",
   "patient_portal_tab",
+  "enable_patient_portal",
   "default_appointment_type",
   "column_break_nxka",
   "show_diagnostics_tab",
@@ -512,41 +513,54 @@
    "label": "Patient Portal"
   },
   {
+   "default": "1",
+   "description": "If disabled, the Patient Portal website page will not be accessible",
+   "fieldname": "enable_patient_portal",
+   "fieldtype": "Check",
+   "label": "Enable Patient Portal"
+  },
+  {
    "default": "0",
+   "depends_on": "eval:doc.enable_patient_portal==1",
    "description": "To enable this feature need Payments App",
    "fieldname": "collect_payment",
    "fieldtype": "Check",
    "label": "Collect Payment on Portal"
   },
   {
+   "depends_on": "eval:doc.enable_patient_portal==1",
    "fieldname": "default_appointment_type",
    "fieldtype": "Link",
    "label": "Default Appointment Type",
    "options": "Appointment Type"
   },
   {
+   "depends_on": "eval:doc.enable_patient_portal==1",
    "fieldname": "column_break_nxka",
    "fieldtype": "Column Break"
   },
   {
    "default": "0",
+   "depends_on": "eval:doc.enable_patient_portal==1",
    "description": "If enabled, diagnostic details tab will show on patient portal",
    "fieldname": "show_diagnostics_tab",
    "fieldtype": "Check",
    "label": "Show Diagnostics Tab on Portal"
   },
   {
+   "depends_on": "eval:doc.enable_patient_portal==1",
    "fieldname": "payment_section",
    "fieldtype": "Section Break",
    "label": "Payment Settings"
   },
   {
-   "depends_on": "eval: doc.collect_payment==1;",
+   "depends_on": "eval: doc.enable_patient_portal==1 && doc.collect_payment==1;",
    "fieldname": "payment_gateway",
    "fieldtype": "Data",
    "label": "Payment Gateway"
   },
   {
+   "depends_on": "eval:doc.enable_patient_portal==1",
    "fieldname": "no_payments_app",
    "fieldtype": "Section Break"
   },
@@ -556,11 +570,12 @@
    "label": "Payments app is not installed"
   },
   {
+   "depends_on": "eval:doc.enable_patient_portal==1",
    "fieldname": "column_break_xvtl",
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval: doc.collect_payment==1;",
+   "depends_on": "eval: doc.enable_patient_portal==1 && doc.collect_payment==1;",
    "fieldname": "mode_of_payment",
    "fieldtype": "Link",
    "label": "Mode of Payment",
