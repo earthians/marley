@@ -9,11 +9,13 @@ from healthcare.regional.india.abdm.abdm_config import get_url
 
 
 def get_authorization_token():
-	client_id, client_secret, auth_base_url = frappe.db.get_value(
+	settings = frappe.get_doc(
 		"ABDM Settings",
 		{"company": frappe.defaults.get_user_default("Company"), "default": 1},
-		["client_id", "client_secret", "auth_base_url"],
 	)
+	client_id = settings.client_id
+	client_secret = settings.get_password("client_secret", raise_exception=False)
+	auth_base_url = settings.auth_base_url
 
 	config = get_url("authorization")
 	auth_base_url = auth_base_url.rstrip("/")
@@ -26,7 +28,7 @@ def get_authorization_token():
 		)
 
 	req = frappe.new_doc("ABDM Request")
-	req.request = json.dumps(payload, indent=4)
+	req.request = json.dumps({**payload, "clientSecret": "***"}, indent=4)
 	req.url = url
 	req.request_name = "Authorization Token"
 	try:
@@ -38,7 +40,10 @@ def get_authorization_token():
 		)
 		response.raise_for_status()
 		response = response.json()
-		req.response = json.dumps(response, indent=4)
+		stored_response = dict(response)
+		if stored_response.get("accessToken"):
+			stored_response["accessToken"] = "***"
+		req.response = json.dumps(stored_response, indent=4)
 		req.status = "Granted"
 		req.insert(ignore_permissions=True)
 		return response.get("accessToken"), response.get("tokenType")
@@ -51,7 +56,7 @@ def get_authorization_token():
 		req.traceback = e
 		req.status = "Revoked"
 		req.insert(ignore_permissions=True)
-		traceback = f"Remote URL {url}\nPayload: {payload}\nTraceback: {e}"
+		traceback = f"Remote URL {url}\nPayload: {json.dumps({**payload, 'clientSecret': '***'})}\nTraceback: {e}"
 		frappe.log_error(message=traceback, title="Cant create session")
 		return auth_base_url, None, None
 
