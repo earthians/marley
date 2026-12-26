@@ -8,11 +8,9 @@ from frappe.utils import get_bench_path
 
 
 def get_context(context):
-	portal_entry = frappe.db.get_value(
-		"Portal Menu Item", {"route": "/patient-portal"}, ["enabled", "role"], as_dict=True
-	)
+	portal_entry = get_patient_portal_menu_entry()
 
-	if not portal_entry or not portal_entry.enabled:
+	if not portal_entry or not portal_entry.get("enabled"):
 		frappe.throw(_("Page not found"), frappe.DoesNotExistError)
 
 	# check if logged in
@@ -21,7 +19,8 @@ def get_context(context):
 		frappe.local.response["type"] = "redirect"
 
 	# check role
-	if portal_entry.role and portal_entry.role not in frappe.get_roles(frappe.session.user):
+	role = portal_entry.get("role")
+	if role and role not in frappe.get_roles(frappe.session.user):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	if frappe.session.user != "Administrator" and not frappe.db.exists(
@@ -42,11 +41,25 @@ def get_context(context):
 	context.translated_messages = get_all_translations(context.lang)
 
 
+def get_patient_portal_menu_entry():
+	if frappe.db.table_exists("Portal Menu Item"):
+		return frappe.db.get_value(
+			"Portal Menu Item", {"route": "/patient-portal"}, ["enabled", "role"], as_dict=True
+		)
+
+	for item in frappe.get_hooks("standard_portal_menu_items", app_name="healthcare"):
+		if item.get("route") == "/patient-portal":
+			return {"enabled": 1, "role": item.get("role")}
+
+	return None
+
+
 def get_vite_assets(entry="src/patient_portal.js"):
 	manifest_path = os.path.join(
 		get_bench_path(), "apps", "healthcare", "healthcare", "public", "frontend", "manifest.json"
 	)
 
+	# nosemgrep: manifest_path is built from get_bench_path() and hardcoded literals, not user input
 	with open(manifest_path) as f:
 		manifest = json.load(f)
 
