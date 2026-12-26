@@ -49,6 +49,20 @@ class HealthcareSettings(Document):
 
 	def on_update(self):
 		self.create_warehouses_for_existing_beds()
+		self.sync_patient_portal_menu_item()
+
+	def sync_patient_portal_menu_item(self):
+		"""Portal Menu Item is still the live source read by the portal page
+		while it exists, so keep it in step with this checkbox."""
+		if not self.has_value_changed("enable_patient_portal"):
+			return
+
+		if not frappe.db.exists("DocType", "Portal Menu Item"):
+			return
+
+		frappe.db.set_value(
+			"Portal Menu Item", {"route": "/patient-portal"}, "enabled", self.enable_patient_portal
+		)
 
 	def create_warehouses_for_existing_beds(self):
 		"""Beds admitted long before the setting was switched on still need

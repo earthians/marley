@@ -8,9 +8,6 @@ from frappe.utils import get_bench_path
 
 
 def get_context(context):
-	if not frappe.db.get_single_value("Healthcare Settings", "enable_patient_portal"):
-		frappe.throw(_("Page not found"), frappe.DoesNotExistError)
-
 	portal_entry = get_patient_portal_menu_entry()
 
 	if not portal_entry or not portal_entry.get("enabled"):
@@ -45,14 +42,17 @@ def get_context(context):
 
 
 def get_patient_portal_menu_entry():
-	if frappe.db.table_exists("Portal Menu Item"):
+	if frappe.db.exists("DocType", "Portal Menu Item"):
 		return frappe.db.get_value(
 			"Portal Menu Item", {"route": "/patient-portal"}, ["enabled", "role"], as_dict=True
 		)
 
 	for item in frappe.get_hooks("standard_portal_menu_items", app_name="healthcare"):
 		if item.get("route") == "/patient-portal":
-			return {"enabled": 1, "role": item.get("role")}
+			return {
+				"enabled": frappe.db.get_single_value("Healthcare Settings", "enable_patient_portal"),
+				"role": item.get("role"),
+			}
 
 	return None
 
