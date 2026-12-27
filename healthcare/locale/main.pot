@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Marley Health VERSION\n"
 "Report-Msgid-Bugs-To: info@earthianslive.com\n"
-"POT-Creation-Date: 2026-12-20 15:22+0000\n"
-"PO-Revision-Date: 2026-12-20 15:22+0000\n"
+"POT-Creation-Date: 2026-12-27 16:25+0000\n"
+"PO-Revision-Date: 2026-12-27 16:25+0000\n"
 "Last-Translator: info@earthianslive.com\n"
 "Language-Team: info@earthianslive.com\n"
 "MIME-Version: 1.0\n"
@@ -1233,7 +1233,7 @@ msgstr ""
 
 #: healthcare/healthcare/doctype/clinical_procedure/clinical_procedure.py:77
 #: healthcare/healthcare/doctype/lab_test/lab_test.py:111
-#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:159
+#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:160
 msgid "Already Exist"
 msgstr ""
 
@@ -1563,8 +1563,8 @@ msgstr ""
 msgid "Appointment Confirmation"
 msgstr ""
 
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1127
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1128
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1129
 msgid "Appointment Confirmation Message Not Sent"
 msgstr ""
 
@@ -1974,7 +1974,7 @@ msgstr ""
 msgid "Available slots"
 msgstr ""
 
-#: healthcare/healthcare/page/patient_progress/patient_progress.py:179
+#: healthcare/healthcare/page/patient_progress/patient_progress.py:155
 msgid "Average Score"
 msgstr ""
 
@@ -2507,7 +2507,7 @@ msgstr ""
 msgid "Cannot cancel, {0} taken against Fee Validity {1}. Cancel {2} first."
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1071
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1070
 #, python-brace-format
 msgid "Cannot check in a {0} appointment"
 msgstr ""
@@ -3518,7 +3518,7 @@ msgstr ""
 #: healthcare/healthcare/doctype/service_request/service_request_list.js:13
 #: healthcare/healthcare/doctype/therapy_plan/therapy_plan.json:127
 #: healthcare/healthcare/doctype/treatment_counselling/treatment_counselling.json:98
-#: healthcare/healthcare/page/patient_progress/patient_progress.py:107
+#: healthcare/healthcare/page/patient_progress/patient_progress.py:96
 #: healthcare/healthcare/web_form/lab_test/lab_test.json:95
 #: healthcare/setup.py:1831 healthcare/setup.py:1906
 msgid "Completed"
@@ -4306,7 +4306,7 @@ msgstr ""
 msgid "Customer Not Found"
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient/patient.py:355
+#: healthcare/healthcare/doctype/patient/patient.py:350
 #, python-brace-format
 msgid "Customer {0} created and linked to Patient"
 msgstr ""
@@ -4321,7 +4321,7 @@ msgstr ""
 msgid "Customer {0} is created."
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient/patient.py:322
+#: healthcare/healthcare/doctype/patient/patient.py:317
 #, python-brace-format
 msgid "Customer {0} updated"
 msgstr ""
@@ -4500,8 +4500,8 @@ msgstr ""
 #: healthcare/healthcare/doctype/inpatient_record/inpatient_record.js:255
 #: healthcare/healthcare/doctype/lab_test/lab_test.js:367
 #: healthcare/healthcare/doctype/patient/patient.js:121
-#: healthcare/healthcare/doctype/patient/patient.py:195
-#: healthcare/healthcare/doctype/patient/patient.py:304
+#: healthcare/healthcare/doctype/patient/patient.py:190
+#: healthcare/healthcare/doctype/patient/patient.py:299
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.js:1254
 #: healthcare/healthcare/doctype/patient_encounter/patient_encounter.js:742
 #: healthcare/healthcare/doctype/sample_collection/sample_collection.js:99
@@ -7847,7 +7847,6 @@ msgstr ""
 #: healthcare/healthcare/doctype/procedure_prescription/procedure_prescription.json:110
 #: healthcare/healthcare/doctype/service_request/service_request.json:190
 #: healthcare/healthcare/doctype/therapy_plan_detail/therapy_plan_detail.json:64
-#: healthcare/setup.py:1084
 msgid "Intent"
 msgstr ""
 
@@ -8377,7 +8376,7 @@ msgstr ""
 #: healthcare/healthcare/doctype/clinical_procedure_template/clinical_procedure_template.py:122
 #: healthcare/healthcare/doctype/healthcare_service_unit_type/healthcare_service_unit_type.py:173
 #: healthcare/healthcare/doctype/medication/medication.py:184
-#: healthcare/healthcare/doctype/therapy_type/therapy_type.py:150
+#: healthcare/healthcare/doctype/therapy_type/therapy_type.py:146
 #, python-brace-format
 msgid "Item with Item Code {0} already exists"
 msgstr ""
@@ -9472,8 +9471,8 @@ msgstr ""
 #: healthcare/healthcare/doctype/inpatient_record/inpatient_record.js:253
 #: healthcare/healthcare/doctype/lab_test/lab_test.js:365
 #: healthcare/healthcare/doctype/patient/patient.js:121
-#: healthcare/healthcare/doctype/patient/patient.py:195
-#: healthcare/healthcare/doctype/patient/patient.py:304
+#: healthcare/healthcare/doctype/patient/patient.py:190
+#: healthcare/healthcare/doctype/patient/patient.py:299
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.js:1252
 #: healthcare/healthcare/doctype/patient_encounter/patient_encounter.js:740
 #: healthcare/healthcare/doctype/sample_collection/sample_collection.js:97
@@ -9942,7 +9941,7 @@ msgstr ""
 #: healthcare/healthcare/doctype/insurance_claim/insurance_claim.py:330
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.js:369
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.js:1265
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1072
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1071
 #: healthcare/healthcare/doctype/patient_insurance_coverage/patient_insurance_coverage.py:82
 #: healthcare/healthcare/doctype/patient_insurance_coverage/patient_insurance_coverage.py:89
 #: healthcare/healthcare/doctype/patient_insurance_coverage/patient_insurance_coverage.py:97
@@ -9978,8 +9977,8 @@ msgstr ""
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.js:651
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:797
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:828
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:843
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:848
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:842
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:847
 #: healthcare/public/js/nursing_dialog/panes/medication_pane.js:19
 msgid "Not Available"
 msgstr ""
@@ -12025,7 +12024,7 @@ msgstr ""
 msgid "Patient is not linked to a customer. Do you want to link the selected customer to the patient permanently?"
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient/patient.py:402
+#: healthcare/healthcare/doctype/patient/patient.py:397
 msgid "Patient not found"
 msgstr ""
 
@@ -12747,7 +12746,7 @@ msgid "Practitioner Schedule"
 msgstr ""
 
 #: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:789
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1060
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1059
 msgid "Practitioner Schedule Not Found"
 msgstr ""
 
@@ -12773,12 +12772,12 @@ msgstr ""
 msgid "Practitioner Type"
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1057
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1056
 #, python-brace-format
 msgid "Practitioner {0} does not have a Practitioner Schedule assigned."
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1047
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1046
 #, python-brace-format
 msgid "Practitioner {0} does not have a Service Unit set against the Practitioner Schedule {1}."
 msgstr ""
@@ -13010,7 +13009,6 @@ msgstr ""
 #: healthcare/healthcare/doctype/service_request/service_request.json:197
 #: healthcare/healthcare/doctype/therapy_plan_detail/therapy_plan_detail.json:70
 #: healthcare/healthcare/doctype/triage_level/triage_level.json:49
-#: healthcare/setup.py:1097
 msgid "Priority"
 msgstr ""
 
@@ -14452,7 +14450,7 @@ msgstr ""
 msgid "SMS Sent"
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1198
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1197
 msgid "SMS not sent, please check SMS Settings"
 msgstr ""
 
@@ -14863,7 +14861,7 @@ msgstr ""
 #: healthcare/healthcare/doctype/clinical_questionnaire_response_answer/clinical_questionnaire_response_answer.json:72
 #: healthcare/healthcare/doctype/clinical_questionnaire_response_score/clinical_questionnaire_response_score.json:24
 #: healthcare/healthcare/doctype/patient_assessment_sheet/patient_assessment_sheet.json:27
-#: healthcare/healthcare/page/patient_progress/patient_progress.py:230
+#: healthcare/healthcare/page/patient_progress/patient_progress.py:195
 msgid "Score"
 msgstr ""
 
@@ -14909,7 +14907,7 @@ msgstr ""
 msgid "Score Groups row #{0}: {1} is listed twice"
 msgstr ""
 
-#: healthcare/healthcare/page/patient_progress/patient_progress.py:140
+#: healthcare/healthcare/page/patient_progress/patient_progress.py:120
 msgid "Score Obtained"
 msgstr ""
 
@@ -15406,7 +15404,7 @@ msgstr ""
 msgid "Service Unit Name and Company are mandatory to create Healthcare Service Units"
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1052
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:1051
 msgid "Service Unit Not Found"
 msgstr ""
 
@@ -15460,7 +15458,7 @@ msgstr ""
 msgid "Service Unit:"
 msgstr ""
 
-#: healthcare/healthcare/page/patient_progress/patient_progress.py:177
+#: healthcare/healthcare/page/patient_progress/patient_progress.py:153
 msgid "Sessions"
 msgstr ""
 
@@ -16384,7 +16382,7 @@ msgstr ""
 msgid "Target Reassessment (Minutes)"
 msgstr ""
 
-#: healthcare/healthcare/page/patient_progress/patient_progress.py:106
+#: healthcare/healthcare/page/patient_progress/patient_progress.py:95
 msgid "Targetted"
 msgstr ""
 
@@ -16723,7 +16721,7 @@ msgstr ""
 msgid "The patient keeps this bed. It is not checked out and stays occupied until the patient returns."
 msgstr ""
 
-#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:33
+#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:34
 msgid "The patient on the Therapy Session must match the patient on the selected Therapy Plan."
 msgstr ""
 
@@ -17011,7 +17009,7 @@ msgstr ""
 msgid "Therapy Session"
 msgstr ""
 
-#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:241
+#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:242
 #, python-brace-format
 msgid "Therapy Session Charges: {0}"
 msgstr ""
@@ -17021,12 +17019,12 @@ msgstr ""
 msgid "Therapy Session is already created"
 msgstr ""
 
-#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:88
+#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:60
 #, python-brace-format
 msgid "Therapy Session overlaps with {0}"
 msgstr ""
 
-#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:155
+#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:156
 #, python-brace-format
 msgid "Therapy Session {0} already created from service request {1}"
 msgstr ""
@@ -17038,7 +17036,7 @@ msgstr ""
 msgid "Therapy Sessions"
 msgstr ""
 
-#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:91
+#: healthcare/healthcare/doctype/therapy_session/therapy_session.py:63
 msgid "Therapy Sessions Overlapping"
 msgstr ""
 
@@ -18343,8 +18341,8 @@ msgstr ""
 
 #: healthcare/healthcare/doctype/inpatient_record/inpatient_record.js:253
 #: healthcare/healthcare/doctype/patient/patient.js:121
-#: healthcare/healthcare/doctype/patient/patient.py:195
-#: healthcare/healthcare/doctype/patient/patient.py:304
+#: healthcare/healthcare/doctype/patient/patient.py:190
+#: healthcare/healthcare/doctype/patient/patient.py:299
 msgid "Year(s)"
 msgstr ""
 
@@ -18633,12 +18631,12 @@ msgstr ""
 msgid "{0} is not orderable, so its linked Items have been removed and disabled"
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:847
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:846
 #, python-brace-format
 msgid "{0} is on Leave on {1}"
 msgstr ""
 
-#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:842
+#: healthcare/healthcare/doctype/patient_appointment/patient_appointment.py:841
 #, python-brace-format
 msgid "{0} is on a Half day Leave on {1}"
 msgstr ""
