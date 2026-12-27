@@ -333,7 +333,18 @@ def create_customer(doc):
 			"language": doc.language,
 			"image": doc.image,
 		}
-	).insert(ignore_permissions=True, ignore_mandatory=True, set_name=doc.name)
+	)
+
+	if frappe.db.exists("Customer", doc.name):
+		customer.insert(ignore_permissions=True, ignore_mandatory=True)
+		frappe.msgprint(
+			_("A Customer named {0} already exists, so a new Customer ID was generated instead").format(
+				frappe.bold(doc.name)
+			),
+			alert=True,
+		)
+	else:
+		customer.insert(ignore_permissions=True, ignore_mandatory=True, set_name=doc.name)
 
 	frappe.db.set_value("Patient", doc.name, "customer", customer.name)
 	frappe.msgprint(_("Customer {0} created and linked to Patient").format(customer.name), alert=True)
