@@ -8,4 +8,3 @@ __pycache__/
 dist/
 node_modules
 healthcare/public/frontend/
-healthcare/public/patient_history/
