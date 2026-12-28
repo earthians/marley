@@ -10,7 +10,12 @@ from healthcare.healthcare.page.patient_history.observation_results import (
 	get_result_category,
 	parse_number,
 )
-from healthcare.healthcare.page.patient_history.patient_history import _clean_text, _subject_fields
+from healthcare.healthcare.page.patient_history.patient_history import (
+	_clean_text,
+	_order_by_record_time,
+	_set_summary_fields,
+	_subject_fields,
+)
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -38,6 +43,45 @@ class TestPatientHistoryText(HealthcareTestSuite):
 				{"label": "Healthcare Practitioner", "value": "HLC-PRAC-0001"},
 				{"label": "Lab Tests", "value": "24 HOURS URINE V.M.A. · Check closely."},
 			],
+		)
+
+
+	def test_encounter_shows_configured_fields_with_its_summary(self):
+		subject = "<strong>Diagnosis:</strong>Fever<br><strong>Review Details:</strong>Review in a week<br>"
+		encounter = frappe._dict(
+			reference_doctype="Patient Encounter", summary="Diagnosis: Fever", subject=subject
+		)
+		vitals = frappe._dict(reference_doctype="Vital Signs", summary="Pulse 72 bpm", subject=subject)
+		for record in (encounter, vitals):
+			_set_summary_fields(record)
+
+		self.assertEqual(
+			encounter.summary_fields,
+			[
+				{"label": "Diagnosis", "value": "Fever"},
+				{"label": "Review Details", "value": "Review in a week"},
+			],
+		)
+		self.assertNotIn("summary_fields", vitals)
+
+
+class TestPatientHistoryOrder(HealthcareTestSuite):
+	def test_records_of_one_day_are_ordered_by_clinical_time(self):
+		evening = make_vital_signs("17:00:00")
+		morning = make_vital_signs("09:00:00")
+		rows = [
+			frappe._dict(
+				name=doc.name,
+				communication_date="2026-03-01",
+				reference_doctype="Vital Signs",
+				reference_name=doc.name,
+				creation=doc.creation,
+			)
+			for doc in (morning, evening)
+		]
+
+		self.assertEqual(
+			[row.name for row in _order_by_record_time(rows)], [evening.name, morning.name]
 		)
 
 
@@ -258,13 +302,29 @@ def make_template(name, components=None, ranges=None):
 	return template.insert(ignore_permissions=True).name
 
 
+TEST_PATIENT = "_Test Patient"
+TEST_COMPANY = "_Test Company"
+
+
 def make_observation(template, **fields):
 	return frappe.get_doc(
 		{
 			"doctype": "Observation",
 			"observation_template": template,
-			"patient": "_Test Patient",
-			"company": "_Test Company",
+			"patient": TEST_PATIENT,
+			"company": TEST_COMPANY,
 			**fields,
+		}
+	).insert(ignore_permissions=True)
+
+
+def make_vital_signs(signs_time):
+	return frappe.get_doc(
+		{
+			"doctype": "Vital Signs",
+			"patient": TEST_PATIENT,
+			"signs_date": "2026-03-01",
+			"signs_time": signs_time,
+			"pulse": "72",
 		}
 	).insert(ignore_permissions=True)

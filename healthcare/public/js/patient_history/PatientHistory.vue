@@ -11,8 +11,10 @@ import TimelineList from "./components/TimelineList.vue";
 import Pagination from "./components/Pagination.vue";
 import VitalTrends from "./components/VitalTrends.vue";
 import PrintButton from "./components/PrintButton.vue";
+import { loadDocumentTypeColors } from "./composables/useDocumentTypeColors.js";
 const context = inject("patientHistory");
 const api = context.api;
+loadDocumentTypeColors(api);
 const patientName = toRef(context, "patient");
 const { filters, dateRange, clear, setDay } = useFilters();
 const feed = useFeed(patientName, filters, dateRange, api);
@@ -49,6 +51,7 @@ const printFilters = computed(() => {
 				  ).format("DD MMM YYYY")}`
 			: __("All dates");
 	return [
+		{ label: __("Patient"), value: patientName.value },
 		{
 			label: __("Document Types"),
 			value: filters.doctypes.length

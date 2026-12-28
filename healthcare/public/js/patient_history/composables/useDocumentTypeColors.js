@@ -12,16 +12,25 @@ export const DEFAULT_TYPE_COLORS = {
 };
 
 const configuredColors = ref({});
-let request = null;
+let request = null,
+	loaded = false;
+
+export function loadDocumentTypeColors(api) {
+	if (request || !api?.getDocumentTypeColors) return request;
+	request = api
+		.getDocumentTypeColors()
+		.then(colors => {
+			configuredColors.value = colors || {};
+			loaded = true;
+		})
+		.catch(() => {})
+		.finally(() => {
+			request = null;
+		});
+	return request;
+}
 
 export function useDocumentTypeColors(api) {
-	if (!request && api?.getDocumentTypeColors) {
-		request = api
-			.getDocumentTypeColors()
-			.then(colors => {
-				configuredColors.value = colors || {};
-			})
-			.catch(() => {});
-	}
+	if (!loaded) loadDocumentTypeColors(api);
 	return type => configuredColors.value[type] || DEFAULT_TYPE_COLORS[type] || "slate";
 }

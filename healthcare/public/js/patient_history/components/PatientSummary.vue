@@ -7,7 +7,14 @@ const props = defineProps({
 });
 const patient = ref(null),
 	details = ref(null),
-	expanded = ref(false);
+	expanded = ref(false),
+	imageFailed = ref(false);
+watch(
+	() => patient.value?.image,
+	() => {
+		imageFailed.value = false;
+	},
+);
 let requestId = 0;
 watch(
 	() => props.patientName,
@@ -98,13 +105,16 @@ function toggle() {
 			@keydown.enter.prevent="toggle"
 			@keydown.space.prevent="toggle"
 		>
-			<div class="ph-patient-avatar" :class="{ 'has-image': patient.image }">
+			<div
+				class="ph-patient-avatar"
+				:class="{ 'has-image': patient.image && !imageFailed }"
+			>
 				<span class="ph-avatar-initials">{{ initials }}</span
 				><img
-					v-if="patient.image"
+					v-if="patient.image && !imageFailed"
 					:src="patient.image"
 					:alt="fullName"
-					@error="$event.target.remove()"
+					@error="imageFailed = true"
 				/><i></i>
 			</div>
 			<div class="ph-identity-copy">

@@ -163,7 +163,8 @@ const frame = computed(() => {
 		plotHeight = height.value - top - bottom;
 	let minTime = rows.length ? time(rows[0]) : 0,
 		maxTime = rows.length ? time(rows.at(-1)) : 1;
-	if (minTime === maxTime) {
+	const padded = minTime === maxTime;
+	if (padded) {
 		minTime -= 43200000;
 		maxTime += 43200000;
 	}
@@ -255,16 +256,22 @@ const frame = computed(() => {
 	});
 	const span = maxTime - minTime,
 		limit = width.value < 640 ? 3 : 6,
-		count = Math.min(limit, Math.max(1, rows.length));
+		count = padded ? 1 : Math.min(limit, Math.max(1, rows.length));
 	const dateFormat =
 		span > 730 * 86400000 ? "YYYY" : span > 100 * 86400000 ? "MMM YYYY" : "DD MMM";
 	const ticksX = Array.from({ length: count }, (_, index) => {
-		const at = minTime + (span * index) / (count - 1 || 1);
+		const at = padded ? minTime + span / 2 : minTime + (span * index) / (count - 1 || 1);
 		return {
 			at,
 			x: x(at),
 			text: moment(at).format(dateFormat),
-			anchor: index === 0 ? "start" : index === count - 1 ? "end" : "middle",
+			anchor: padded
+				? "middle"
+				: index === 0
+				  ? "start"
+				  : index === count - 1
+				    ? "end"
+				    : "middle",
 		};
 	}).filter((tick, index, all) => index === 0 || tick.text !== all[index - 1].text);
 	const normalBand = config.normalBand || (props.metric === "bp" ? [80, 120] : null);

@@ -473,6 +473,13 @@
 	transform-origin: center;
 	transition: opacity 0.18s ease;
 }
+#page-patient_history .ph-point-wrap.is-hidden {
+	animation: none;
+	visibility: hidden;
+}
+#page-patient_history .ph-point-wrap.is-hidden .ph-vital-hit {
+	pointer-events: none;
+}
 #page-patient_history .ph-point-wrap.is-dimmed {
 	opacity: 0.35;
 }

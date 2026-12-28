@@ -63,7 +63,8 @@ const statsKey = computed(
 	() => `${props.state.metric}|${props.state.range}|${props.state.data.length}`,
 );
 const displayedStats = ref([]);
-let statsFrame = 0;
+let statsFrame = 0,
+	statsMetric = null;
 watch(
 	statsKey,
 	() => {
@@ -73,7 +74,11 @@ watch(
 			displayedStats.value = [];
 			return;
 		}
-		const previous = new Map(displayedStats.value.map(stat => [stat.label, stat]));
+		const sameMetric = statsMetric === props.state.metric;
+		statsMetric = props.state.metric;
+		const previous = new Map(
+			sameMetric ? displayedStats.value.map(stat => [stat.label, stat]) : [],
+		);
 		const from = target.map(stat => {
 			const prior = previous.get(stat.label);
 			return {

@@ -147,6 +147,59 @@ def _join(parts, separator=" · "):
 	return separator.join(str(part) for part in parts if part)
 
 
+RECORD_TIME_FIELDS = {
+	"Patient Encounter": ("encounter_date", "encounter_time"),
+	"Vital Signs": ("signs_date", "signs_time"),
+	"Clinical Procedure": ("start_date", "start_time"),
+	"Therapy Session": ("start_date", "start_time"),
+	"Lab Test": ("date", "time"),
+	"Observation": ("posting_date", "time_of_result"),
+}
+
+
+def _record_datetime(date_value, doctype, fields):
+	date_field, time_field = RECORD_TIME_FIELDS.get(doctype, (None, None))
+	if not (date_field and fields.get(date_field)):
+		return date_value
+	try:
+		current = get_datetime(date_value) if date_value else None
+		if not current or current.time() == time.min:
+			fallback_time = fields.get(time_field) or fields.get("creation")
+			ref_time = get_time(fallback_time) if fallback_time else time.min
+			day = getdate(current) if current else getdate(fields.get(date_field))
+			return datetime.combine(day, ref_time)
+	except (TypeError, ValueError):
+		pass
+	return date_value
+
+
+def _order_by_record_time(rows):
+	sources = {}
+	for doctype, (date_field, time_field) in RECORD_TIME_FIELDS.items():
+		names = [row.reference_name for row in rows if row.reference_doctype == doctype]
+		if not names:
+			continue
+		meta = frappe.get_meta(doctype)
+		fields = [field for field in (date_field, time_field) if meta.has_field(field)]
+		for source in frappe.get_all(
+			doctype,
+			filters={"name": ["in", names]},
+			fields=["name", "creation", *fields],
+			limit_page_length=0,
+		):
+			sources[(doctype, source.name)] = source
+
+	def key(row):
+		value = _record_datetime(
+			row.communication_date,
+			row.reference_doctype,
+			sources.get((row.reference_doctype, row.reference_name)) or {},
+		)
+		return get_datetime(value) if value else datetime.min, row.creation or datetime.min
+
+	return sorted(rows, key=key, reverse=True)
+
+
 def _reference_details(record):
 	doctype = record.reference_doctype
 	name = record.reference_name
@@ -171,32 +224,7 @@ def _reference_details(record):
 		fields.get("medical_department") or fields.get("department") or fields.get("requesting_department")
 	)
 
-	date_value = record.communication_date
-	date_field = time_field = None
-	if doctype == "Patient Encounter":
-		date_field, time_field = "encounter_date", "encounter_time"
-	elif doctype == "Vital Signs":
-		date_field, time_field = "signs_date", "signs_time"
-	elif doctype == "Clinical Procedure":
-		date_field, time_field = "start_date", "start_time"
-	elif doctype == "Therapy Session":
-		date_field, time_field = "start_date", "start_time"
-	elif doctype == "Lab Test":
-		date_field, time_field = "date", "time"
-	elif doctype == "Observation":
-		date_field, time_field = "posting_date", "time_of_result"
-
-	if date_field and fields.get(date_field):
-		candidate_time = fields.get(time_field) if time_field else None
-		try:
-			current = get_datetime(date_value) if date_value else None
-			if not current or current.time() == time.min:
-				fallback_time = candidate_time or fields.get("creation")
-				ref_time = get_time(fallback_time) if fallback_time else time.min
-				day = getdate(current) if current else getdate(fields.get(date_field))
-				date_value = datetime.combine(day, ref_time)
-		except (TypeError, ValueError):
-			pass
+	date_value = _record_datetime(record.communication_date, doctype, fields)
 
 	result = {
 		"practitioner_name": practitioner,
@@ -293,19 +321,27 @@ def get_feed(
 	page_length: int = 20,
 ) -> list:
 	frappe.has_permission("Patient", "read", name, throw=True)
-	filters = get_filters(name, document_types, date_range)
-	result = frappe.get_list(
+	rows = frappe.get_list(
 		"Patient Medical Record",
-		fields=["name", "owner", "communication_date", "reference_doctype", "reference_name", "subject"],
-		filters=filters,
+		fields=["name", "communication_date", "reference_doctype", "reference_name", "creation"],
+		filters=get_filters(name, document_types, date_range),
 		order_by="communication_date desc, creation desc",
-		limit_page_length=cint(page_length),
-		limit_start=cint(start),
+		limit_page_length=0,
 	)
+	page = [row.name for row in _order_by_record_time(rows)[cint(start) : cint(start) + cint(page_length)]]
+	records = {
+		record.name: record
+		for record in frappe.get_list(
+			"Patient Medical Record",
+			fields=["name", "owner", "communication_date", "reference_doctype", "reference_name", "subject"],
+			filters={"name": ["in", page]},
+			limit_page_length=0,
+		)
+	}
+	result = [records[name] for name in page if name in records]
 	for record in result:
 		record.update(_reference_details(record))
-		if not record.get("summary"):
-			record["summary_fields"] = _subject_fields(record.get("subject"))
+		_set_summary_fields(record)
 		if not record.get("practitioner_name"):
 			record["practitioner_name"] = frappe.get_value("User", record.owner, "full_name") or record.owner
 		for field in ("subject", "summary", "practitioner_name", "department", "result_flag"):
@@ -318,15 +354,15 @@ def get_feed(
 	for record in result:
 		if record.reference_doctype == "Observation" and record.reference_name in observations:
 			record["observation"] = observations[record.reference_name]
-
-	result.sort(
-		key=lambda row: (
-			get_datetime(row.communication_date) if row.get("communication_date") else datetime.min,
-			row.get("creation") or datetime.min,
-		),
-		reverse=True,
-	)
 	return result
+
+
+def _set_summary_fields(record):
+	if record.get("summary") and record.reference_doctype != "Patient Encounter":
+		return
+	fields = _subject_fields(record.get("subject"))
+	if fields or not record.get("summary"):
+		record["summary_fields"] = fields
 
 
 @frappe.whitelist()
@@ -443,8 +479,7 @@ def get_feed_for_dt(doctype: str, docname: str) -> list:
 	)
 	for record in result:
 		record.update(_reference_details(record))
-		if not record.get("summary"):
-			record["summary_fields"] = _subject_fields(record.get("subject"))
+		_set_summary_fields(record)
 	return result
 
 

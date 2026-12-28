@@ -164,21 +164,20 @@ def _get_context(roots, observations):
 				"Specimen", {row.specimen for row in observations}, ["name", "received_time"]
 			)
 		},
-		collections={
-			row.name: row
-			for row in _get_rows(
-				"Sample Collection",
-				{
-					row.reference_docname
-					for row in observations
-					if row.reference_doctype == "Sample Collection"
-				},
-				["name", "collected_time", "sample_details"],
-				frappe.get_list,
-			)
-		},
+		collections={row.name: row for row in _get_collections(observations)},
 		approvers=_get_approvers(roots),
 		earlier=_get_earlier_results(observations),
+	)
+
+
+def _get_collections(observations):
+	if not frappe.has_permission("Sample Collection", "read"):
+		return []
+	return _get_rows(
+		"Sample Collection",
+		{row.reference_docname for row in observations if row.reference_doctype == "Sample Collection"},
+		["name", "collected_time", "sample_details"],
+		frappe.get_list,
 	)
 
 

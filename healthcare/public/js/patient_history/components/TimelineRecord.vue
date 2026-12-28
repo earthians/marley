@@ -95,7 +95,7 @@ function openDocument() {
 				}}</span>
 			</div>
 			<dl
-				v-if="!record.summary && record.summary_fields?.length"
+				v-if="record.summary_fields?.length"
 				class="ph-record-summary ph-record-fields"
 			>
 				<div
