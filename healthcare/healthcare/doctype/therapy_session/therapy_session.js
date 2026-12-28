@@ -208,12 +208,21 @@ frappe.ui.form.on("Therapy Session", {
 						company: data.message.company,
 						duration: data.message.duration,
 					};
+					const therapy_type_changed =
+						frm.doc.therapy_type !== values.therapy_type;
 					next_department_request(frm);
 					frm.__setting_from_appointment = true;
 					try {
 						await frm.set_value(values);
 					} finally {
 						frm.__setting_from_appointment = false;
+					}
+
+					if (
+						therapy_type_changed &&
+						frm.doc.therapy_type === values.therapy_type
+					) {
+						return load_therapy_type(frm, { from_appointment: true });
 					}
 				},
 			});
@@ -225,50 +234,61 @@ frappe.ui.form.on("Therapy Session", {
 			return;
 		}
 
-		const request_id = next_department_request(frm);
-		if (frm.doc.therapy_type) {
-			frappe.call({
-				method: "frappe.client.get",
-				args: {
-					doctype: "Therapy Type",
-					name: frm.doc.therapy_type,
-				},
-				callback: function (data) {
+		return load_therapy_type(frm);
+	},
+});
+
+function load_therapy_type(frm, { from_appointment = false } = {}) {
+	const request_id = from_appointment ? undefined : next_department_request(frm);
+	const { therapy_type } = frm.doc;
+	if (therapy_type) {
+		return frappe.call({
+			method: "frappe.client.get",
+			args: {
+				doctype: "Therapy Type",
+				name: therapy_type,
+			},
+			callback: function (data) {
+				if (frm.doc.therapy_type !== therapy_type) {
+					return;
+				}
+
+				if (!from_appointment) {
 					frm.set_value("duration", data.message.default_duration);
-					frm.set_value("rate", data.message.rate);
 					frm.set_value("service_unit", data.message.healthcare_service_unit);
 					if (request_id === frm.department_request_id) {
 						frm.set_value("department", data.message.medical_department);
 					}
-					frm.doc.exercises = [];
-					$.each(data.message.exercises, function (_i, e) {
-						let exercise = frm.add_child("exercises");
-						exercise.exercise_type = e.exercise_type;
-						exercise.difficulty_level = e.difficulty_level;
-						exercise.counts_target = e.counts_target;
-						exercise.assistance_level = e.assistance_level;
-					});
-					frm.clear_table("codification_table");
-					$.each(data.message.codification_table, function (k, val) {
-						if (val.code_value) {
-							let mcode = frm.add_child("codification_table");
-							mcode.code_value = val.code_value;
-							mcode.code_system = val.code_system;
-							mcode.code = val.code;
-							mcode.description = val.description;
-							mcode.system = val.system;
-						}
-					});
-					refresh_field("codification_table");
-					refresh_field("exercises");
-				},
-			});
-		} else {
-			frm.clear_table("codification_table");
-			frm.refresh_field("codification_table");
-		}
-	},
-});
+				}
+				frm.set_value("rate", data.message.rate);
+				frm.doc.exercises = [];
+				$.each(data.message.exercises, function (_i, e) {
+					let exercise = frm.add_child("exercises");
+					exercise.exercise_type = e.exercise_type;
+					exercise.difficulty_level = e.difficulty_level;
+					exercise.counts_target = e.counts_target;
+					exercise.assistance_level = e.assistance_level;
+				});
+				frm.clear_table("codification_table");
+				$.each(data.message.codification_table, function (k, val) {
+					if (val.code_value) {
+						let mcode = frm.add_child("codification_table");
+						mcode.code_value = val.code_value;
+						mcode.code_system = val.code_system;
+						mcode.code = val.code;
+						mcode.description = val.description;
+						mcode.system = val.system;
+					}
+				});
+				refresh_field("codification_table");
+				refresh_field("exercises");
+			},
+		});
+	} else {
+		frm.clear_table("codification_table");
+		frm.refresh_field("codification_table");
+	}
+}
 
 function next_department_request(frm) {
 	frm.department_request_id = (frm.department_request_id ?? 0) + 1;
