@@ -1087,7 +1087,7 @@ def setup_service_request_masters():
 			"doctype": "Code System",
 			"uri": "http://hl7.org/fhir/request-intent",
 			"is_fhir_defined": 1,
-			"code_system": _("Intent"),
+			"code_system": "Intent",
 			"description": _(
 				"Codes indicating the degree of authority/intentionality associated with a request."
 			),
@@ -1100,7 +1100,7 @@ def setup_service_request_masters():
 			"doctype": "Code System",
 			"uri": "http://hl7.org/fhir/request-priority",
 			"is_fhir_defined": 1,
-			"code_system": _("Priority"),
+			"code_system": "Priority",
 			"description": _("Identifies the level of importance to be assigned to actioning the request."),
 			"oid": "2.16.840.1.113883.4.642.4.116",
 			"experimental": 1,
@@ -2102,7 +2102,8 @@ def delete_custom_records():
 	for record in records:
 		frappe.db.delete(record.get("doctype"), record.get("name"))
 
-	frappe.db.set_single_value("Portal Settings", "default_role", "")
+	if frappe.db.exists("DocType", "Portal Settings"):
+		frappe.db.set_single_value("Portal Settings", "default_role", "")
 
 
 def remove_from_active_domains():
@@ -2112,6 +2113,9 @@ def remove_from_active_domains():
 
 def remove_portal_settings_menu_items():
 	"""Remove menu items added in Portal Settings"""
+	if not frappe.db.table_exists("Portal Menu Item"):
+		return
+
 	menu_items = frappe.get_hooks("standard_portal_menu_items", app_name="healthcare")
 	for item in menu_items:
 		frappe.db.delete("Portal Menu Item", item)

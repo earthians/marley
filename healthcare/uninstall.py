@@ -24,5 +24,8 @@ def before_uninstall():
 
 
 def after_uninstall():
+	if not frappe.db.exists("DocType", "Portal Settings"):
+		return
+
 	print("Reset Portal Settings...")
 	frappe.get_doc("Portal Settings", "Portal Settings").reset()
