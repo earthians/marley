@@ -10,6 +10,7 @@ import TimelineFilters from "./components/TimelineFilters.vue";
 import TimelineList from "./components/TimelineList.vue";
 import Pagination from "./components/Pagination.vue";
 import VitalTrends from "./components/VitalTrends.vue";
+import PrintButton from "./components/PrintButton.vue";
 const context = inject("patientHistory");
 const api = context.api;
 const patientName = toRef(context, "patient");
@@ -34,6 +35,29 @@ watch(patientName, () => {
 	feed.page.value = 1;
 	feed.pageSize.value = 20;
 	activity.selectedDay.value = null;
+});
+const printFilters = computed(() => {
+	const total = feed.total.value;
+	const start = total ? (feed.page.value - 1) * feed.pageSize.value + 1 : 0;
+	const end = Math.min(feed.page.value * feed.pageSize.value, total);
+	const range =
+		filters.from && filters.to
+			? filters.from === filters.to
+				? moment(filters.from).format("DD MMM YYYY")
+				: `${moment(filters.from).format("DD MMM YYYY")} – ${moment(
+						filters.to,
+				  ).format("DD MMM YYYY")}`
+			: __("All dates");
+	return [
+		{
+			label: __("Document Types"),
+			value: filters.doctypes.length
+				? filters.doctypes.map(doctype => __(doctype)).join(", ")
+				: __("All"),
+		},
+		{ label: __("Date Range"), value: range },
+		{ label: __("Records"), value: __("{0}–{1} of {2}", [start, end, total]) },
+	];
 });
 function selectDay(day, doctype) {
 	if (day === filters.day && !doctype) {
@@ -74,6 +98,7 @@ function changeActivityYear(value) {
 				</div>
 			</div>
 		</header>
+		<PrintButton :target="context.headActions" :disabled="!patientName" />
 		<PatientSummary :patient-name="patientName" :api="api" />
 		<template v-if="patientName">
 			<section class="ph-insights-group">
@@ -114,6 +139,12 @@ function changeActivityYear(value) {
 			</section>
 			<section class="ph-card ph-timeline-card">
 				<TimelineFilters :filters="filters" :api="api" @clear="clearFilters" />
+				<dl class="ph-print-meta" hidden>
+					<div v-for="item in printFilters" :key="item.label">
+						<dt>{{ item.label }}</dt>
+						<dd>{{ item.value }}</dd>
+					</div>
+				</dl>
 				<div class="patient_documents_list" :aria-busy="feed.loading.value">
 					<div
 						v-if="feed.loading.value && !feed.records.value.length"

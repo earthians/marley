@@ -10,6 +10,7 @@ export default defineConfig({
 	root: dirname,
 	publicDir: false,
 	plugins: [vue()],
+	define: { __PATIENT_HISTORY_BUILD__: JSON.stringify(Date.now().toString(36)) },
 	resolve: { alias: { "@": path.resolve(dirname, ".") } },
 	build: {
 		outDir: path.resolve(appRoot, "healthcare/public/patient_history"),
