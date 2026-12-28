@@ -123,6 +123,7 @@ frappe.ui.form.on("Inpatient Medication Order", {
 			const dialog = new frappe.ui.Dialog({
 				title: __("Stop Medication Order"),
 				size: "extra-large",
+				dismissible: "static",
 				fields: [
 					{
 						fieldname: "medication_orders",
