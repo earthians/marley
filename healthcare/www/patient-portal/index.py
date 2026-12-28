@@ -8,9 +8,7 @@ from frappe.utils import get_bench_path
 
 
 def get_context(context):
-	portal_entry = get_patient_portal_menu_entry()
-
-	if not portal_entry or not portal_entry.get("enabled"):
+	if not frappe.db.get_single_value("Healthcare Settings", "enable_patient_portal"):
 		frappe.throw(_("Page not found"), frappe.DoesNotExistError)
 
 	# check if logged in
@@ -19,7 +17,7 @@ def get_context(context):
 		frappe.local.response["type"] = "redirect"
 
 	# check role
-	role = portal_entry.get("role")
+	role = get_patient_portal_role()
 	if role and role not in frappe.get_roles(frappe.session.user):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
@@ -41,18 +39,10 @@ def get_context(context):
 	context.translated_messages = get_all_translations(context.lang)
 
 
-def get_patient_portal_menu_entry():
-	if frappe.db.exists("DocType", "Portal Menu Item"):
-		return frappe.db.get_value(
-			"Portal Menu Item", {"route": "/patient-portal"}, ["enabled", "role"], as_dict=True
-		)
-
+def get_patient_portal_role():
 	for item in frappe.get_hooks("standard_portal_menu_items", app_name="healthcare"):
 		if item.get("route") == "/patient-portal":
-			return {
-				"enabled": frappe.db.get_single_value("Healthcare Settings", "enable_patient_portal"),
-				"role": item.get("role"),
-			}
+			return item.get("role")
 
 	return None
 
