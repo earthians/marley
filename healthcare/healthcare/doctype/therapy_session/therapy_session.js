@@ -164,6 +164,10 @@ frappe.ui.form.on("Therapy Session", {
 	},
 
 	practitioner: async function (frm) {
+		if (frm.__setting_from_appointment) {
+			return;
+		}
+
 		const request_id = next_department_request(frm);
 		const { practitioner, department } = frm.doc;
 		if (!practitioner) {
@@ -191,7 +195,7 @@ frappe.ui.form.on("Therapy Session", {
 					doctype: "Patient Appointment",
 					name: frm.doc.appointment,
 				},
-				callback: function (data) {
+				callback: async function (data) {
 					let values = {
 						patient: data.message.patient,
 						therapy_type: data.message.template_dn,
@@ -205,13 +209,22 @@ frappe.ui.form.on("Therapy Session", {
 						duration: data.message.duration,
 					};
 					next_department_request(frm);
-					return frm.set_value(values);
+					frm.__setting_from_appointment = true;
+					try {
+						await frm.set_value(values);
+					} finally {
+						frm.__setting_from_appointment = false;
+					}
 				},
 			});
 		}
 	},
 
 	therapy_type: function (frm) {
+		if (frm.__setting_from_appointment) {
+			return;
+		}
+
 		const request_id = next_department_request(frm);
 		if (frm.doc.therapy_type) {
 			frappe.call({
