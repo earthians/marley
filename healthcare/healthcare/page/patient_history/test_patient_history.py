@@ -2,8 +2,12 @@
 
 import frappe
 
+from healthcare.healthcare.doctype.patient_history_settings.patient_history_settings import (
+	set_subject_field,
+)
 from healthcare.healthcare.page.patient_history import patient_history
 from healthcare.healthcare.page.patient_history.observation_results import (
+	_get_normal_band,
 	classify_wording,
 	get_abnormal_observations,
 	get_observation_results,
@@ -45,7 +49,6 @@ class TestPatientHistoryText(HealthcareTestSuite):
 			],
 		)
 
-
 	def test_encounter_shows_configured_fields_with_its_summary(self):
 		subject = "<strong>Diagnosis:</strong>Fever<br><strong>Review Details:</strong>Review in a week<br>"
 		encounter = frappe._dict(
@@ -80,9 +83,7 @@ class TestPatientHistoryOrder(HealthcareTestSuite):
 			for doc in (morning, evening)
 		]
 
-		self.assertEqual(
-			[row.name for row in _order_by_record_time(rows)], [evening.name, morning.name]
-		)
+		self.assertEqual([row.name for row in _order_by_record_time(rows)], [evening.name, morning.name])
 
 
 class TestPatientHistoryPermissions(HealthcareTestSuite):
@@ -148,6 +149,13 @@ class TestObservationResults(HealthcareTestSuite):
 		self.assertEqual((nested["name"], nested["level"]), (sub_panel, 2))
 		self.assertEqual(nested["children"][0]["name"], leaf)
 		self.assertEqual(nested["children"][0]["result"], "5")
+
+	def test_nested_results_are_saved_in_the_panel_report(self):
+		panel, sub_panel, leaf = self.make_nested_panel("57.3")
+		for name in (leaf, sub_panel):
+			frappe.db.set_value("Observation", name, "status", "Approved")
+
+		self.assertIn("57.3", set_subject_field(frappe.get_doc("Observation", panel)))
 
 	def test_result_is_compared_to_its_normal_range_and_the_previous_result(self):
 		template = make_template(
@@ -235,6 +243,15 @@ class TestObservationResults(HealthcareTestSuite):
 		unflagged = frappe._dict(options="Trace", short_interpretation="Trace")
 		bands = [normal, flagged, unflagged]
 		for result, flag in {"Absent": "normal", "Seen": "abnormal", "Trace": None}.items():
+			with self.subTest(result=result):
+				row = frappe._dict(result=result, permitted_data_type="Select")
+				self.assertEqual(get_result_category(row, bands, normal)[0], flag)
+
+	def test_lone_flagged_select_band_without_wording_is_abnormal(self):
+		bands = [frappe._dict(options="Detected", show_indicator_on_report=1, indicator_color="#E03636")]
+		normal = _get_normal_band(bands)
+		self.assertIsNone(normal)
+		for result, flag in {"Detected": "abnormal", "Not Detected": None}.items():
 			with self.subTest(result=result):
 				row = frappe._dict(result=result, permitted_data_type="Select")
 				self.assertEqual(get_result_category(row, bands, normal)[0], flag)

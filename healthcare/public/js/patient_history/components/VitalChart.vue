@@ -260,7 +260,9 @@ const frame = computed(() => {
 	const dateFormat =
 		span > 730 * 86400000 ? "YYYY" : span > 100 * 86400000 ? "MMM YYYY" : "DD MMM";
 	const ticksX = Array.from({ length: count }, (_, index) => {
-		const at = padded ? minTime + span / 2 : minTime + (span * index) / (count - 1 || 1);
+		const at = padded
+			? minTime + span / 2
+			: minTime + (span * index) / (count - 1 || 1);
 		return {
 			at,
 			x: x(at),

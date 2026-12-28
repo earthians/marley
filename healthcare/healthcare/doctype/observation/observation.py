@@ -404,6 +404,8 @@ def return_child_observation_data_as_dict(child_observations, obs, obs_length=0)
 			grand_children = get_child_observations(child)
 			grand_dict, obs_length = return_child_observation_data_as_dict(grand_children, child, obs_length)
 			obs_list.append(grand_dict)
+			if grand_dict.get("has_result"):
+				has_result = True
 			if not grand_dict.get("obs_approved", False):
 				all_children_approved = False
 		else:

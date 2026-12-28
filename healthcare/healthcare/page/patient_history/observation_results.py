@@ -451,8 +451,9 @@ def _get_normal_band(bands):
 	for band in bands:
 		if classify_wording(_get_band_wording(band)) == "normal":
 			return band
-	if len(bands) == 1 and not _get_band_wording(bands[0]):
-		return bands[0]
+	lone = bands[0] if len(bands) == 1 else None
+	if lone and not _get_band_wording(lone) and (_is_evaluable(lone) or not lone.show_indicator_on_report):
+		return lone
 
 
 def _get_bounds(band):
