@@ -15,6 +15,7 @@ healthcare.patches.v16_0.setup_service_request_and_insurance
 healthcare.patches.v16_0.rename_time_block_to_practitioner_availability
 healthcare.patches.v16_0.setup_portal_settings
 healthcare.patches.v16_0.add_patient_role_permissions
+healthcare.patches.v16_0.rename_patient_history_page_route
 
 [post_model_sync]
 healthcare.patches.v15_0.rename_field_medical_department_in_appoitment_type_service_item

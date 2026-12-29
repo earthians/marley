@@ -19,7 +19,7 @@ window.mountPatientHistory = function mountPatientHistory(target, initial = {}) 
 	ensureStylesheet(__PATIENT_HISTORY_BUILD__);
 	const headActions =
 		target
-			.closest("#page-patient_history")
+			.closest("#page-patient-history")
 			?.querySelector(".page-head .standard-actions") || null;
 	context = reactive({
 		patient: initial.patient || "",

@@ -10,6 +10,7 @@ import "./sample_collection_tree.js";
 import "./consumables_review.js";
 import "./service_request_picker.js";
 import "./patient_banner.js";
+import "./patient_history_route.js";
 import "./procedure_safety_check.js";
 import "./clinical_questionnaire_form.js";
 import "./clinical_questionnaire_launcher.js";

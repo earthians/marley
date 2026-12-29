@@ -358,3 +358,19 @@ def make_vital_signs(signs_time):
 			"pulse": "72",
 		}
 	).insert(ignore_permissions=True)
+
+
+class TestPatientHistoryRoute(HealthcareTestSuite):
+	def test_page_is_routed_with_a_hyphen(self):
+		self.assertTrue(frappe.db.exists("Page", "patient-history"))
+		self.assertFalse(frappe.db.exists("Page", "patient_history"))
+
+	def test_workspace_links_use_the_hyphenated_route(self):
+		for doctype, type_field in (
+			("Workspace Shortcut", "type"),
+			("Workspace Link", "link_type"),
+			("Workspace Sidebar Item", "link_type"),
+		):
+			self.assertFalse(
+				frappe.db.exists(doctype, {type_field: "Page", "link_to": "patient_history"}), doctype
+			)

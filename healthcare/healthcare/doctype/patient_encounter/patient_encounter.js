@@ -90,7 +90,7 @@ frappe.ui.form.on("Patient Encounter", {
 				function () {
 					if (frm.doc.patient) {
 						frappe.route_options = { patient: frm.doc.patient };
-						frappe.set_route("patient_history");
+						frappe.set_route("patient-history");
 					} else {
 						frappe.msgprint(__("Please select Patient"));
 					}

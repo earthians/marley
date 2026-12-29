@@ -1,6 +1,6 @@
 frappe.provide("frappe.pages");
 
-frappe.pages["patient_history"].on_page_load = function (wrapper) {
+frappe.pages["patient-history"].on_page_load = function (wrapper) {
 	frappe.ui.make_app_page({
 		parent: wrapper,
 		title: __("Patient History"),
@@ -70,7 +70,7 @@ frappe.pages["patient_history"].on_page_load = function (wrapper) {
 	});
 };
 
-frappe.pages["patient_history"].on_page_show = function (wrapper) {
+frappe.pages["patient-history"].on_page_show = function (wrapper) {
 	const state = wrapper.patientHistoryState;
 	if (!state || state.destroyed) return;
 	state.visible = true;
@@ -107,7 +107,7 @@ frappe.pages["patient_history"].on_page_show = function (wrapper) {
 	});
 };
 
-frappe.pages["patient_history"].on_page_hide = function (wrapper) {
+frappe.pages["patient-history"].on_page_hide = function (wrapper) {
 	const state = wrapper.patientHistoryState;
 	if (!state) return;
 	state.visible = false;
@@ -115,7 +115,7 @@ frappe.pages["patient_history"].on_page_hide = function (wrapper) {
 	state.app = null;
 };
 
-frappe.pages["patient_history"].on_page_destroy = function (wrapper) {
+frappe.pages["patient-history"].on_page_destroy = function (wrapper) {
 	const state = wrapper.patientHistoryState;
 	if (!state) return;
 	state.destroyed = true;
