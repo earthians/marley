@@ -180,7 +180,7 @@ frappe.ui.form.on("Therapy Session", {
 			"department",
 		);
 		if (
-			request_id === frm.department_request_id &&
+			request_id === frm.__department_request_id &&
 			frm.doc.department === department
 		) {
 			return frm.set_value("department", message?.department || "");
@@ -256,7 +256,7 @@ function load_therapy_type(frm, { from_appointment = false } = {}) {
 				if (!from_appointment) {
 					frm.set_value("duration", data.message.default_duration);
 					frm.set_value("service_unit", data.message.healthcare_service_unit);
-					if (request_id === frm.department_request_id) {
+					if (request_id === frm.__department_request_id) {
 						frm.set_value("department", data.message.medical_department);
 					}
 				}
@@ -291,8 +291,8 @@ function load_therapy_type(frm, { from_appointment = false } = {}) {
 }
 
 function next_department_request(frm) {
-	frm.department_request_id = (frm.department_request_id ?? 0) + 1;
-	return frm.department_request_id;
+	frm.__department_request_id = (frm.__department_request_id ?? 0) + 1;
+	return frm.__department_request_id;
 }
 
 let calculate_age = function (birth) {
