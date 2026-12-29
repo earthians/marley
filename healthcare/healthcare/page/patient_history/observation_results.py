@@ -357,8 +357,8 @@ def _collected_time(row, context):
 	collection = context.collections.get(row.reference_docname)
 	return (
 		row.sample_collection_time
-		or context.received.get(row.specimen)
 		or (collection and collection.collected_time)
+		or context.received.get(row.specimen)
 	)
 
 

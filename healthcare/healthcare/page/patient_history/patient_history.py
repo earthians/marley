@@ -164,7 +164,9 @@ def _record_datetime(date_value, doctype, fields):
 	try:
 		current = get_datetime(date_value) if date_value else None
 		if not current or current.time() == time.min:
-			fallback_time = fields.get(time_field) or fields.get("creation")
+			fallback_time = fields.get(time_field)
+			if fallback_time is None:
+				fallback_time = fields.get("creation")
 			ref_time = get_time(fallback_time) if fallback_time else time.min
 			day = getdate(current) if current else getdate(fields.get(date_field))
 			return datetime.combine(day, ref_time)

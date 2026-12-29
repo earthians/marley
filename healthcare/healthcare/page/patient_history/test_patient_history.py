@@ -1,5 +1,7 @@
 # Copyright (c) 2026, ESS LLP and contributors
 
+from datetime import datetime, timedelta
+
 import frappe
 
 from healthcare.healthcare.doctype.patient_history_settings.patient_history_settings import (
@@ -7,6 +9,7 @@ from healthcare.healthcare.doctype.patient_history_settings.patient_history_sett
 )
 from healthcare.healthcare.page.patient_history import patient_history
 from healthcare.healthcare.page.patient_history.observation_results import (
+	_collected_time,
 	_get_normal_band,
 	classify_wording,
 	get_abnormal_observations,
@@ -17,6 +20,7 @@ from healthcare.healthcare.page.patient_history.observation_results import (
 from healthcare.healthcare.page.patient_history.patient_history import (
 	_clean_text,
 	_order_by_record_time,
+	_record_datetime,
 	_set_summary_fields,
 	_subject_fields,
 )
@@ -84,6 +88,13 @@ class TestPatientHistoryOrder(HealthcareTestSuite):
 		]
 
 		self.assertEqual([row.name for row in _order_by_record_time(rows)], [evening.name, morning.name])
+
+	def test_midnight_reading_keeps_its_time(self):
+		fields = {"signs_date": "2026-03-01", "signs_time": timedelta(0), "creation": "2026-03-01 09:00:00"}
+		self.assertEqual(
+			_record_datetime("2026-03-01", "Vital Signs", fields),
+			datetime(2026, 3, 1, 0, 0),
+		)
 
 
 class TestPatientHistoryPermissions(HealthcareTestSuite):
@@ -268,6 +279,16 @@ class TestObservationResults(HealthcareTestSuite):
 				with self.subTest(data_type=data_type, result=result):
 					row = frappe._dict(result=result, permitted_data_type=data_type)
 					self.assertEqual(get_result_category(row, bands, normal)[0], flag)
+
+	def test_collection_time_comes_before_receipt_time(self):
+		context = frappe._dict(
+			collections={"SC-1": frappe._dict(collected_time="2026-03-01 08:30:00")},
+			received={"SP-1": "2026-03-01 10:00:00"},
+		)
+		row = frappe._dict(reference_docname="SC-1", specimen="SP-1", sample_collection_time=None)
+		self.assertEqual(_collected_time(row, context), "2026-03-01 08:30:00")
+		row.reference_docname = None
+		self.assertEqual(_collected_time(row, context), "2026-03-01 10:00:00")
 
 	def test_parse_number(self):
 		self.assertEqual(parse_number("1,200.5"), (None, 1200.5))
