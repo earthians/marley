@@ -256,6 +256,19 @@ class TestObservationResults(HealthcareTestSuite):
 				row = frappe._dict(result=result, permitted_data_type="Select")
 				self.assertEqual(get_result_category(row, bands, normal)[0], flag)
 
+	def test_lone_flagged_time_range_without_wording_is_the_normal_range(self):
+		bands = [frappe._dict(from_duration=28800, to_duration=36000, show_indicator_on_report=1)]
+		normal = _get_normal_band(bands)
+		self.assertEqual(normal, bands[0])
+		for data_type, results in {
+			"Time": {"09:00:00": "normal", "11:00:00": "abnormal"},
+			"Duration": {"30000": "normal", "40000": "abnormal"},
+		}.items():
+			for result, flag in results.items():
+				with self.subTest(data_type=data_type, result=result):
+					row = frappe._dict(result=result, permitted_data_type=data_type)
+					self.assertEqual(get_result_category(row, bands, normal)[0], flag)
+
 	def test_parse_number(self):
 		self.assertEqual(parse_number("1,200.5"), (None, 1200.5))
 		self.assertEqual(parse_number("<5"), ("<", 5.0))

@@ -452,7 +452,7 @@ def _get_normal_band(bands):
 		if classify_wording(_get_band_wording(band)) == "normal":
 			return band
 	lone = bands[0] if len(bands) == 1 else None
-	if lone and not _get_band_wording(lone) and (_is_evaluable(lone) or not lone.show_indicator_on_report):
+	if lone and not _get_band_wording(lone) and (_is_range(lone) or not lone.show_indicator_on_report):
 		return lone
 
 
@@ -528,7 +528,7 @@ def get_result_category(row, bands, normal):
 		return category, wording
 	if matched and matched != normal and matched.show_indicator_on_report:
 		return "abnormal", wording or None
-	if not matched and normal and value is None and row.permitted_data_type != "Text":
+	if not matched and normal and (value is None or not numeric) and row.permitted_data_type != "Text":
 		return "abnormal", None
 	if numeric and value is not None and _is_evaluable(normal):
 		return "abnormal", wording or None
@@ -538,6 +538,13 @@ def get_result_category(row, bands, normal):
 def _is_evaluable(band):
 	return bool(band) and (
 		has_value(band.conditions) or has_value(band.reference_from) or has_value(band.reference_to)
+	)
+
+
+def _is_range(band):
+	return _is_evaluable(band) or any(
+		has_value(band.get(field))
+		for field in ("from_duration", "to_duration", "from_datetime", "to_datetime")
 	)
 
 
