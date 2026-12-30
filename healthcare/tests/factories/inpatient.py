@@ -1,6 +1,8 @@
 import frappe
 from frappe.utils import add_days, getdate
 
+from erpnext.accounts.default_accounts import INVENTORY, STOCK_ADJUSTMENT, set_default_account
+
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
 
 DRUG = "_Test Batched Drug"
@@ -8,14 +10,8 @@ PHARMACY = "Stores - _TC"
 
 
 def make_stock_entry(warehouse=None):
-	frappe.db.set_value(
-		"Company",
-		"_Test Company",
-		{
-			"stock_adjustment_account": "Stock Adjustment - _TC",
-			"default_inventory_account": "Stock In Hand - _TC",
-		},
-	)
+	set_default_account("_Test Company", STOCK_ADJUSTMENT, "Stock Adjustment - _TC")
+	set_default_account("_Test Company", INVENTORY, "Stock In Hand - _TC")
 	stock_entry = frappe.new_doc("Stock Entry")
 	stock_entry.stock_entry_type = "Material Receipt"
 	stock_entry.company = "_Test Company"

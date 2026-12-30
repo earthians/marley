@@ -10,6 +10,8 @@ from frappe.contacts.address_and_contact import load_address_and_contact
 from frappe.model.document import Document
 from frappe.utils import getdate
 
+from erpnext.accounts.default_accounts import RECEIVABLE, get_default_account
+
 
 class InsurancePayor(Document):
 	def validate(self):
@@ -111,7 +113,7 @@ def get_insurance_payor_details(insurance_payor, company):
 		return {
 			"party": frappe.db.get_value("Insurance Payor", insurance_payor, "customer"),
 			"receivable_account": get_account("claims_receivable_accounts", insurance_payor, company)
-			or frappe.get_cached_value("Company", company, "default_receivable_account"),
+			or get_default_account(company, RECEIVABLE),
 		}
 
 
