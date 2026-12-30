@@ -9,6 +9,8 @@ from frappe import _
 from frappe.core.doctype.sms_settings.sms_settings import send_sms
 from frappe.model.document import Document
 
+from erpnext.accounts.default_accounts import INCOME, RECEIVABLE, get_default_account
+
 from healthcare.healthcare.doctype.medication_alert_log.medication_alert_log import (
 	ACTIONS,
 	SEVERITY_ORDER,
@@ -140,7 +142,7 @@ def get_receivable_account(company):
 	if receivable_account:
 		return receivable_account
 
-	return frappe.get_cached_value("Company", company, "default_receivable_account")
+	return get_default_account(company, RECEIVABLE)
 
 
 def get_income_account(practitioner, company):
@@ -156,7 +158,7 @@ def get_income_account(practitioner, company):
 		return income_account
 
 	# else return default income account of company
-	return frappe.get_cached_value("Company", company, "default_income_account")
+	return get_default_account(company, INCOME)
 
 
 def get_account(parent_type, parent_field, parent, company):
