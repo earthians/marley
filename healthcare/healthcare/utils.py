@@ -844,7 +844,7 @@ def get_service_requests_to_invoice(patient, company):
 		# 	"conversion_rate": 1.0,
 		# }
 		if is_billable:
-			billable_order_qty = service_request.get("quantity", 1) - service_request.get("qty_invoiced", 0)
+			billable_order_qty = (service_request.quantity or 1) - flt(service_request.qty_invoiced)
 
 			coverage_details = None
 			if service_request.insurance_coverage:
@@ -871,40 +871,36 @@ def get_service_requests_to_invoice(patient, company):
 				and getdate() <= coverage_details.coverage_validity_end_date
 			):
 				# billable qty from insurance coverage
-				billable_coverage_qty = coverage_details.get("qty", 1) - coverage_details.get(
-					"qty_invoiced", 0
-				)
+				billable_coverage_qty = flt(coverage_details.qty) - flt(coverage_details.qty_invoiced)
+				covered_qty = min(billable_coverage_qty, billable_order_qty)
 
-				orders_to_invoice.append(
-					{
-						"reference_type": "Service Request",
-						"reference_name": service_request.name,
-						"patient_insurance_policy": coverage_details.policy_number,
-						"insurance_coverage": service_request.insurance_coverage,
-						"insurance_payor": service_request.insurance_payor,
-						"service": coverage_details.item_code,
-						"rate": coverage_details.price_list_rate,
-						"coverage_percentage": coverage_details.coverage,
-						"discount_percentage": coverage_details.discount,
-						"qty": min(billable_coverage_qty, billable_order_qty),
-						"coverage_rate": coverage_details.price_list_rate,
-						"coverage_qty": coverage_details.qty,
-					}
-				)
-				# if order quantity is not fully billed, update billable_order_qty
-				# bill remaining qty as new line without insurance
-				if billable_order_qty > billable_coverage_qty:
-					billable_order_qty = billable_order_qty - billable_coverage_qty
-				else:
-					# order qty fully billed
-					continue
-			else:
+				if covered_qty > 0:
+					orders_to_invoice.append(
+						{
+							"reference_type": "Service Request",
+							"reference_name": service_request.name,
+							"patient_insurance_policy": coverage_details.policy_number,
+							"insurance_coverage": service_request.insurance_coverage,
+							"insurance_payor": service_request.insurance_payor,
+							"service": coverage_details.item_code,
+							"rate": coverage_details.price_list_rate,
+							"coverage_percentage": coverage_details.coverage,
+							"discount_percentage": coverage_details.discount,
+							"qty": covered_qty,
+							"coverage_rate": coverage_details.price_list_rate,
+							"coverage_qty": coverage_details.qty,
+						}
+					)
+					billable_order_qty -= covered_qty
+
+			# bill the qty insurance does not cover as a line without insurance
+			if billable_order_qty > 0:
 				orders_to_invoice.append(
 					{
 						"reference_type": "Service Request",
 						"reference_name": service_request.name,
 						"service": item,
-						"qty": service_request.quantity if service_request.quantity else 1,
+						"qty": billable_order_qty,
 					}
 				)
 	return orders_to_invoice
@@ -1809,12 +1805,18 @@ def company_on_trash(doc, method):
 def create_sample_collection_and_observation(doc):
 	templates_by_patient = {}
 	previous_invoices = set()
+	new_orders = set()
 	for item in doc.items:
 		if bills_existing_result(item):
 			continue
 		if has_service_request_orders(item):
 			previous_invoices |= move_rebilled_order_work(doc, item.reference_dn, item.patient)
 			continue
+		order = get_ordered_service_request(item)
+		if order in new_orders:
+			continue  # billed on two lines, one of them insured; its work is made once
+		if order:
+			new_orders.add(order)
 		template = get_invoiced_observation_template(item)
 		if template:
 			templates_by_patient.setdefault(item.patient, []).append(template)

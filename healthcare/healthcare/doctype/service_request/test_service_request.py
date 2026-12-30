@@ -5,10 +5,14 @@ import json
 
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
-from frappe.utils import getdate, nowdate, nowtime
+from frappe.utils import add_years, getdate, nowdate, nowtime, today
 
 from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
 
+from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import (
+	get_income_account,
+	get_receivable_account,
+)
 from healthcare.healthcare.doctype.observation.observation import (
 	get_root_observations,
 	set_observation_status,
@@ -31,7 +35,12 @@ from healthcare.healthcare.doctype.service_request.service_request import (
 	set_service_request_status,
 	update_service_request_status,
 )
-from healthcare.tests.factories.billing import invoice_service_request
+from healthcare.healthcare.utils import get_service_requests_to_invoice
+from healthcare.tests.factories.billing import (
+	get_new_insurance_policy,
+	get_new_payor_contract_doc,
+	invoice_service_request,
+)
 from healthcare.tests.factories.encounters import (
 	create_encounter_with_order,
 	create_lab_test,
@@ -253,6 +262,69 @@ class TestServiceRequest(HealthcareTestSuite):
 		credit_note.cancel()
 		service_request.reload()
 		self.assertEqual((service_request.billing_status, service_request.qty_invoiced), ("Invoiced", 1))
+
+	def test_partly_invoiced_order_bills_only_the_quantity_left(self):
+		service_request, template = order_observation_template()
+		service_request.db_set("quantity", 5)
+		self.assertEqual(get_billable_qty(service_request), 5)
+
+		invoice_service_request("_Test Patient", service_request, template, "observation")
+
+		self.assertEqual(get_billable_qty(service_request), 4)
+
+	def test_insurance_pays_the_approved_quantity_and_the_patient_the_rest(self):
+		service_request, coverage = order_insured_observation(quantity=5, approved_qty=2)
+		self.assertEqual([(2, coverage), (3, None)], billable_lines(service_request))
+
+		invoice = bill_orders(get_billable_orders(service_request)[:1])
+		self.assertEqual((invoice.items[0].qty, invoice.items[0].insurance_coverage), (2, coverage))
+		self.assertEqual([(3, None)], billable_lines(service_request))
+
+		invoice = bill_orders(get_billable_orders(service_request))
+		self.assertEqual((invoice.items[0].qty, invoice.items[0].insurance_coverage), (3, None))
+		self.assertEqual(invoice.total_insurance_coverage_amount, 0)
+		self.assertEqual([], billable_lines(service_request))
+
+	def test_used_up_insurance_that_is_still_open_bills_the_rest_without_it(self):
+		service_request, coverage = order_insured_observation(quantity=5, approved_qty=2)
+		bill_orders(get_billable_orders(service_request)[:1])
+		frappe.db.set_value("Patient Insurance Coverage", coverage, "status", "Partly Invoiced")
+
+		self.assertEqual([(3, None)], billable_lines(service_request))
+
+	def test_insured_and_uninsured_quantity_on_one_invoice(self):
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		service_request, coverage = order_insured_observation(quantity=5, approved_qty=2)
+
+		invoice = bill_orders(get_billable_orders(service_request))
+		self.assertEqual(
+			[(2, coverage), (3, None)], [(row.qty, row.insurance_coverage) for row in invoice.items]
+		)
+		self.assertEqual(invoiced_qty(service_request, coverage), ("Invoiced", 5, "Invoiced", 2))
+		self.assertEqual([], billable_lines(service_request))
+
+		for journal_entry in frappe.get_all("Journal Entry", {"insurance_coverage": coverage}, pluck="name"):
+			frappe.get_doc("Journal Entry", journal_entry).cancel()
+		invoice.reload()
+		invoice.cancel()
+		self.assertEqual(invoiced_qty(service_request, coverage), ("Pending", 0, "Approved", 0))
+		self.assertEqual([(2, coverage), (3, None)], billable_lines(service_request))
+
+	def test_insurance_covering_more_than_the_order_bills_only_the_order(self):
+		service_request, coverage = order_insured_observation(quantity=2, approved_qty=5)
+		self.assertEqual([(2, coverage)], billable_lines(service_request))
+
+		bill_orders(get_billable_orders(service_request))
+		self.assertEqual([], billable_lines(service_request))
+
+	def test_an_order_billed_on_two_lines_makes_its_observation_once(self):
+		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 1)
+		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
+		service_request, _coverage = order_insured_observation(quantity=5, approved_qty=2)
+
+		bill_orders(get_billable_orders(service_request))
+
+		self.assertEqual(frappe.db.count("Observation", {"service_request": service_request.name}), 1)
 
 	def test_rebilling_a_credited_order_moves_its_work_off_the_credited_invoice(self):
 		frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
@@ -786,6 +858,94 @@ def order_observation_template(template="_Test Observation without Sample"):
 	)
 	name = frappe.db.get_value("Service Request", {"order_group": encounter.name}, "name")
 	return frappe.get_doc("Service Request", name), template
+
+
+def get_billable_qty(service_request):
+	"""The quantity of the order that a new invoice for its patient bills."""
+	return sum(order["qty"] for order in get_billable_orders(service_request))
+
+
+def get_billable_orders(service_request):
+	"""The lines a new invoice for the patient gets for this order."""
+	patient = frappe.get_doc("Patient", service_request.patient)
+	orders = get_service_requests_to_invoice(patient, service_request.company)
+	return [order for order in orders if order["reference_name"] == service_request.name]
+
+
+def billable_lines(service_request):
+	return [(order["qty"], order.get("insurance_coverage")) for order in get_billable_orders(service_request)]
+
+
+def order_insured_observation(quantity, approved_qty):
+	"""An order for `quantity`, with a manually approved insurance coverage for `approved_qty`."""
+	service_request, template = order_observation_template()
+	frappe.db.delete("Insurance Payor Contract", {"insurance_payor": "_Test Insurance Payor"})
+	get_new_payor_contract_doc(today(), add_years(today(), 1)).submit()
+	policy = get_new_insurance_policy(service_request.patient)
+	policy.submit()
+	coverage = frappe.get_doc(
+		{
+			"doctype": "Patient Insurance Coverage",
+			"patient": service_request.patient,
+			"company": service_request.company,
+			"posting_date": today(),
+			"insurance_policy": policy.name,
+			"template_dt": "Observation Template",
+			"template_dn": template.name,
+			"qty": approved_qty,
+			"price_list_rate": 100,
+			"coverage": 80,
+			"mode_of_approval": "Manual",
+			"status": "Approved",
+			"coverage_validity_end_date": policy.policy_expiry_date,
+		}
+	).insert()
+	coverage.submit()
+	service_request.db_set(
+		{
+			"quantity": quantity,
+			"insurance_policy": policy.name,
+			"insurance_payor": policy.insurance_payor,
+			"insurance_coverage": coverage.name,
+		}
+	)
+	return service_request, coverage.name
+
+
+def bill_orders(orders):
+	"""Submit one invoice with these lines, added as Get Items From > Healthcare Services adds them."""
+	invoice = frappe.new_doc("Sales Invoice")
+	invoice.update(
+		{
+			"company": "_Test Company",
+			"patient": "_Test Patient",
+			"customer": frappe.db.get_value("Patient", "_Test Patient", "customer"),
+			"currency": "INR",
+			"due_date": getdate(),
+			"debit_to": get_receivable_account("_Test Company"),
+		}
+	)
+	invoice.set_healthcare_services(
+		[
+			{
+				**order,
+				"item": order["service"],
+				"dt": order["reference_type"],
+				"dn": order["reference_name"],
+				"income_account": get_income_account(None, "_Test Company"),
+			}
+			for order in orders
+		]
+	)
+	invoice.submit()
+	return invoice
+
+
+def invoiced_qty(service_request, coverage):
+	return (
+		*frappe.db.get_value("Service Request", service_request.name, ["billing_status", "qty_invoiced"]),
+		*frappe.db.get_value("Patient Insurance Coverage", coverage, ["status", "qty_invoiced"]),
+	)
 
 
 def invoice_orders(orders):
