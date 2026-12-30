@@ -2,13 +2,24 @@ import frappe
 from frappe.utils import flt
 
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
+from erpnext.controllers.website_list_for_contact import (
+	has_website_permission as has_customer_website_permission,
+)
 from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
+
+from healthcare.healthcare.api.patient_portal import can_print_for_patient
 
 
 class SalesInvoiceMixin:
 	def validate(self):
 		super().validate()
 		self.calculate_patient_insurance_coverage()
+
+	def has_website_permission(self, ptype: str, user: str, verbose: bool = False) -> bool:
+		# A method, not a hook: ERPNext has a hook for customers, and every hook must allow it.
+		return can_print_for_patient(self.patient, ptype, user) or has_customer_website_permission(
+			self, ptype, user, verbose
+		)
 
 	@frappe.whitelist()
 	def set_healthcare_services(self, checked_values: list[dict]) -> None:

@@ -5,7 +5,8 @@ import frappe
 from frappe.model.document import Document
 from frappe.model.workflow import get_workflow_name, get_workflow_state_field
 
-from healthcare.healthcare.doctype.observation.observation import get_observation_details
+from healthcare.healthcare.api.patient_portal import can_print_for_patient
+from healthcare.healthcare.doctype.observation.observation import get_report_observations
 from healthcare.healthcare.doctype.observation.observation_consumables import replace_consumables
 
 
@@ -39,7 +40,9 @@ class DiagnosticReport(Document):
 
 
 def diagnostic_report_print(diagnostic_report):
-	return get_observation_details(diagnostic_report)
+	report = frappe.get_doc("Diagnostic Report", diagnostic_report)
+	# Patients have no rights on Observation: access to their own report covers its results.
+	return get_report_observations(report.name, ignore_permissions=frappe.has_website_permission(report))
 
 
 def validate_observations_has_result(doc):
@@ -119,3 +122,7 @@ def set_observation_status(docname: str) -> None:
 							replace_consumables(new_doc, observation_doc, repeat_test=False)
 							new_doc.insert()
 							observation_doc.cancel()
+
+
+def has_website_permission(doc: Document, ptype: str, user: str, verbose: bool = False) -> bool:
+	return can_print_for_patient(doc.patient, ptype, user)

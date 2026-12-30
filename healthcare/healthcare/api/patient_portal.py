@@ -244,15 +244,21 @@ def get_print_format(doctype: str, name: str):
 	return {"letter_head": letter_head, "print_format": print_format}
 
 
-def get_patients_with_relations():
+def get_patients_with_relations(user: str | None = None) -> list[str]:
+	user = user or frappe.session.user
 	filters = {"status": "Active"}
-	if frappe.session.user != "Administrator":
-		filters["user_id"] = frappe.session.user
+	if user != "Administrator":
+		filters["user_id"] = user
 
 	patients = frappe.db.get_all("Patient", filters=filters, pluck="name")
 	relation = frappe.db.get_all("Patient Relation", filters={"parent": ["in", patients]}, pluck="patient")
 
 	return patients + relation
+
+
+def can_print_for_patient(patient: str | None, ptype: str, user: str) -> bool:
+	"""Whether a portal user may read or print a document of `patient`."""
+	return ptype in ("read", "print") and patient in get_patients_with_relations(user)
 
 
 @frappe.whitelist()
