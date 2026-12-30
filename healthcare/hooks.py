@@ -282,6 +282,7 @@ standard_portal_menu_items = [
 ]
 
 has_website_permission = {
+	"Diagnostic Report": "healthcare.healthcare.doctype.diagnostic_report.diagnostic_report.has_website_permission",
 	"Lab Test": "healthcare.healthcare.web_form.lab_test.lab_test.has_website_permission",
 	"Patient Encounter": "healthcare.healthcare.web_form.prescription.prescription.has_website_permission",
 	"Patient Appointment": "healthcare.healthcare.web_form.patient_appointments.patient_appointments.has_website_permission",
