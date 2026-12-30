@@ -96,7 +96,7 @@
 					</div>
 
 					<!-- Order Status -->
-					<Button v-if="selectedOrder.invoice" :ref_for="true" theme="gray" size="sm"
+					<Button v-if="selectedOrder.invoice?.length" :ref_for="true" theme="gray" size="sm"
 						@click="print('Sales Invoice', selectedOrder.invoice)">
 						<Tooltip :text="__('Print Invoice')" placement="top">
 							<slot name="icon">
