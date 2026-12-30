@@ -19,3 +19,5 @@ def execute():
 		rule = {"parent": doctype, "role": "Patient", "permlevel": 0, "if_owner": 0} | rights
 		for name in frappe.get_all("Custom DocPerm", filters=rule, pluck="name"):
 			frappe.delete_doc("Custom DocPerm", name)
+		# Deleting a row caches its old permissions again.
+		frappe.clear_cache(doctype=doctype)
