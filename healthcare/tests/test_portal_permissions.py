@@ -4,17 +4,20 @@
 import frappe
 from frappe.www.printview import validate_print_permission
 
+from healthcare.healthcare.api.patient_portal import get_appointments, get_orders
 from healthcare.healthcare.doctype.diagnostic_report.diagnostic_report import diagnostic_report_print
 from healthcare.healthcare.doctype.observation.observation import (
 	get_observation_details,
 	set_observation_status,
 )
+from healthcare.healthcare.doctype.patient_appointment.test_patient_appointment import create_appointment
 from healthcare.patches.v16_0.remove_patient_role_permissions import GRANTED_RIGHTS, execute
 from healthcare.tests.factories.billing import invoice_items
 from healthcare.tests.utils import HealthcareTestSuite
 
 PATIENT = "_Test Patient 1"
 OTHER_PATIENT = "_Test Patient"
+PRACTITIONER = "_Test Healthcare Practitioner 2"
 PORTAL_USER = "portal_patient@marleyhealth.io"
 PRINTED_DOCTYPES = ("Sales Invoice", "Diagnostic Report")
 
@@ -40,6 +43,43 @@ class TestPortalPermissions(HealthcareTestSuite):
 	def test_an_account_without_a_patient_prints_nothing(self):
 		self.use_standard_permissions()
 		self.assert_not_printable(bill_test(OTHER_PATIENT), PORTAL_USER)
+
+	def test_a_patient_billed_on_another_patients_invoice_prints_only_their_report(self):
+		self.use_standard_permissions()
+		link_portal_user()
+		documents = bill_test(OTHER_PATIENT, tested_patient=PATIENT)
+
+		with self.set_user(PORTAL_USER):
+			validate_print_permission(frappe.get_doc("Diagnostic Report", documents["Diagnostic Report"]))
+			with self.assertRaises(frappe.PermissionError):
+				validate_print_permission(frappe.get_doc("Sales Invoice", documents["Sales Invoice"]))
+
+	def test_an_order_links_only_an_invoice_the_patient_can_print(self):
+		link_portal_user()
+		frappe.db.set_value("Patient", PATIENT, "dob", "2000-01-01")
+		own_invoice = bill_test(PATIENT)["Sales Invoice"]
+		shared_invoice = bill_test(OTHER_PATIENT, tested_patient=PATIENT)["Sales Invoice"]
+		# The portal links only paid invoices.
+		frappe.db.set_value(
+			"Sales Invoice", {"name": ["in", [own_invoice, shared_invoice]]}, "status", "Paid"
+		)
+
+		with self.set_user(PORTAL_USER):
+			links = {order["order_name"]: order["invoice"] for order in get_orders()}
+
+		self.assertEqual(links[own_invoice], [own_invoice])
+		self.assertEqual(links[shared_invoice], [])
+
+	def test_an_appointment_links_only_an_invoice_the_patient_can_print(self):
+		link_portal_user()
+		own_invoice = bill_test(PATIENT)["Sales Invoice"]
+		other_invoice = bill_test(OTHER_PATIENT)["Sales Invoice"]
+		appointment = create_appointment(PATIENT, PRACTITIONER, appointment_time="09:00:00")
+
+		appointment.db_set("ref_sales_invoice", own_invoice)
+		self.assertEqual(self.get_appointment_invoice(appointment.name), own_invoice)
+		appointment.db_set("ref_sales_invoice", other_invoice)
+		self.assertIsNone(self.get_appointment_invoice(appointment.name))
 
 	def test_a_customer_contact_still_prints_their_invoices(self):
 		sales_invoice = frappe.get_doc("Sales Invoice", bill_test(OTHER_PATIENT)["Sales Invoice"])
@@ -142,6 +182,10 @@ class TestPortalPermissions(HealthcareTestSuite):
 				frappe.delete_doc("Custom DocPerm", name)
 			frappe.clear_cache(doctype=doctype)
 
+	def get_appointment_invoice(self, appointment):
+		with self.set_user(PORTAL_USER):
+			return {row.name: row.ref_sales_invoice for row in get_appointments()}[appointment]
+
 	def assert_printable(self, documents, user):
 		with self.set_user(user):
 			for doctype in PRINTED_DOCTYPES:
@@ -184,11 +228,13 @@ def print_report(report):
 	return frappe.get_print("Diagnostic Report", report, "Diagnostic Report")
 
 
-def bill_test(patient):
-	"""Bill a test for `patient`; returns the name of each document it makes, by doctype."""
+def bill_test(patient, tested_patient=None):
+	"""Bill a test on an invoice of `patient`; returns the name of each document it makes, by doctype."""
+	tested_patient = tested_patient or patient
 	frappe.db.set_single_value("Healthcare Settings", "create_observation_on_si_submit", 1)
-	sales_invoice = invoice_items(patient, [{"item": "_Test Observation without Sample"}])
-	report = {"ref_doctype": "Sales Invoice", "docname": sales_invoice.name, "patient": patient}
+	row = {"item": "_Test Observation without Sample", "patient": tested_patient}
+	sales_invoice = invoice_items(patient, [row])
+	report = {"ref_doctype": "Sales Invoice", "docname": sales_invoice.name, "patient": tested_patient}
 	return {
 		"Sales Invoice": sales_invoice.name,
 		"Diagnostic Report": frappe.db.get_value("Diagnostic Report", report),
