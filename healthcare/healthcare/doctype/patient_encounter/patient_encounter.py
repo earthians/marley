@@ -522,6 +522,7 @@ def set_codification_table_from_diagnosis(doc):
 
 @frappe.whitelist()
 def create_service_request(encounter: str) -> None:
+	frappe.has_permission("Patient Encounter", "write", encounter, throw=True)
 	encounter_doc = frappe.get_doc("Patient Encounter", encounter)
 	if not frappe.db.exists("Service Request", {"order_group": encounter}):
 		encounter_doc.make_service_request()
@@ -652,6 +653,7 @@ def cancel_request(doctype: str, request: str) -> None:
 
 @frappe.whitelist()
 def create_service_request_from_widget(encounter: str, data: str, medication_request: bool = False) -> None:
+	frappe.has_permission("Patient Encounter", "write", encounter, throw=True)
 	data = json.loads(data)
 	encounter_doc = frappe.get_doc("Patient Encounter", encounter)
 	if medication_request:
@@ -711,6 +713,7 @@ def get_value_map(status_codes):
 
 @frappe.whitelist()
 def create_patient_referral(encounter: str, references: list[dict] | str) -> None:
+	frappe.has_permission("Patient Encounter", "write", encounter, throw=True)
 	if isinstance(references, str):
 		references = json.loads(references)
 
