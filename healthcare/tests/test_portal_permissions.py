@@ -90,6 +90,26 @@ class TestPortalPermissions(HealthcareTestSuite):
 			self.assertRaises(frappe.PermissionError, get_observation_details, own_report)
 			self.assertRaises(frappe.PermissionError, diagnostic_report_print, other_report)
 
+	def test_the_patch_removes_the_upgrade_rights_of_the_patient_role(self):
+		self.add_upgrade_rights()
+
+		execute()
+
+		for doctype in GRANTED_RIGHTS:
+			self.assertFalse(frappe.db.exists("Custom DocPerm", upgrade_rule(doctype)))
+			with self.set_user(PORTAL_USER):
+				self.assertFalse(frappe.has_permission(doctype, "read"))
+				self.assertFalse(frappe.has_permission(doctype, "print"))
+
+	def test_the_patch_gives_staff_their_standard_rights_back(self):
+		self.add_upgrade_rights()
+		self.assertEqual(get_roles_with_rules("Observation"), {"Patient"})
+
+		execute()
+
+		self.assertIn("Physician", get_roles_with_rules("Observation"))
+		self.assertIn("Accounts User", get_roles_with_rules("Sales Invoice"))
+
 	def test_the_patch_keeps_other_rights(self):
 		self.add_upgrade_rights()
 		own_rule = add_rule({"parent": "Sales Invoice", "role": "Patient", "read": 1, "export": 1})
@@ -145,6 +165,10 @@ def upgrade_rule(doctype):
 
 def add_rule(rule):
 	return frappe.new_doc("Custom DocPerm", **rule).insert().name
+
+
+def get_roles_with_rules(doctype):
+	return {rule.role for rule in frappe.get_meta(doctype).permissions}
 
 
 def record_result(report, result, approve):
