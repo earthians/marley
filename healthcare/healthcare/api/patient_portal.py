@@ -50,6 +50,10 @@ def get_appointments():
 	)
 
 	appointment_details = query.run(as_dict=True)
+	printable = get_printable_invoices({row.ref_sales_invoice for row in appointment_details}, patients)
+	for row in appointment_details:
+		if row.ref_sales_invoice not in printable:
+			row.ref_sales_invoice = None
 
 	return appointment_details
 
@@ -280,7 +284,21 @@ def get_orders():
 	# sort by date descending
 	sorted_tests = sorted(all_tests.items(), key=lambda x: x[0][1], reverse=True)
 
-	return list(dict(sorted_tests).values())
+	return keep_printable_invoices(list(dict(sorted_tests).values()), patients)
+
+
+def keep_printable_invoices(cards, patients):
+	printable = get_printable_invoices({invoice for card in cards for invoice in card["invoice"]}, patients)
+	for card in cards:
+		card["invoice"] = [invoice for invoice in card["invoice"] if invoice in printable]
+	return cards
+
+
+def get_printable_invoices(invoices, patients):
+	"""An item can bill a patient on another patient's invoice, which they can't print."""
+	names = [invoice for invoice in invoices if invoice]
+	filters = {"name": ["in", names], "patient": ["in", patients]}
+	return set(frappe.get_all("Sales Invoice", filters, pluck="name"))
 
 
 def build_order_map(orders, from_invoice=False):
