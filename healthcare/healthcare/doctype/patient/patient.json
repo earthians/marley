@@ -608,12 +608,12 @@
   },
   {
    "group": "Insurance",
-   "link_doctype": "Patient Insurance Policy",
+   "link_doctype": "Insurance Policy",
    "link_fieldname": "patient"
   },
   {
    "group": "Insurance",
-   "link_doctype": "Patient Insurance Coverage",
+   "link_doctype": "Insurance Coverage Eligibility",
    "link_fieldname": "patient"
   },
   {
@@ -623,7 +623,7 @@
   }
  ],
  "max_attachments": 50,
- "modified": "2026-12-08 21:00:00.000000",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Patient",

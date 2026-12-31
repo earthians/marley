@@ -24,26 +24,26 @@ class InsuranceClaim(Document):
 		self.validate_and_set_totals(status="Submitted")
 
 	def on_submit(self):
-		for coverage in self.coverages:
-			update_insurance_coverage_status(coverage)
+		for coverage in self.items:
+			update_coverage_eligibility_status(coverage)
 
 	def before_cancel(self):
 		"""
 		stop cancel if payment is complete
 		update child coverage
-		update linked Patient Insurance Coverage
+		update linked Insurance Coverage Eligibility
 		"""
 		if self.status == "Completed" or self.paid_amount > 0:
 			frappe.throw(
 				_("Cannot Cancel, Insurance Claim already Completed / Partly Paid"), title=_("Not Allowed")
 			)
 
-		for coverage in self.coverages:
+		for coverage in self.items:
 			coverage.approved_amount = coverage.rejected_amount = 0
 			coverage.payment_error_reason = "Claim Cancelled"
 			coverage.status = "Cancelled"
 
-			update_insurance_coverage_status(coverage)
+			update_coverage_eligibility_status(coverage)
 
 		self.insurance_claim_amount = self.outstanding_amount = self.paid_amount = self.approved_amount = (
 			self.rejected_amount
@@ -56,7 +56,7 @@ class InsuranceClaim(Document):
 		"""
 		approved_amount = rejected_amount = paid_amount = 0
 
-		for coverage in self.coverages:
+		for coverage in self.items:
 			# Submitted
 			if coverage.status == "Submitted":
 				coverage.approved_amount = 0
@@ -112,7 +112,7 @@ class InsuranceClaim(Document):
 			rejected_amount += coverage.rejected_amount
 			paid_amount += coverage.paid_amount
 
-			update_insurance_coverage_status(coverage)
+			update_coverage_eligibility_status(coverage)
 
 		# set Insurance Claim totals
 		self.approved_amount = approved_amount
@@ -136,7 +136,7 @@ class InsuranceClaim(Document):
 		set total fields
 		"""
 		total_coverage_amount = 0
-		for coverage in self.coverages:
+		for coverage in self.items:
 			if coverage.claim_amount <= 0:
 				frappe.throw(_("Invalid Claim Amount, row #{}").format(coverage.idx))
 
@@ -156,23 +156,23 @@ class InsuranceClaim(Document):
 		"""
 		checks if insurance coverage is already part of payment requests in status Submitted / Approved / Completed
 		"""
-		coverages = [coverage.insurance_coverage for coverage in self.coverages]
+		coverages = [coverage.coverage_eligibility for coverage in self.items]
 		claim_coverages = frappe.db.get_all(
-			"Insurance Claim Coverage",
+			"Insurance Claim Item",
 			{
 				"parent": ["!=", self.name],
 				"status": ["in", ["Submitted", "Approved", "Completed"]],
-				"insurance_coverage": ["in", coverages],
+				"coverage_eligibility": ["in", coverages],
 			},
-			["insurance_coverage", "status", "parent"],
+			["coverage_eligibility", "status", "parent"],
 		)
 
 		if claim_coverages:
 			frappe.throw(
-				_("Insurance Claim already submitted for Insurance Coverages<br>{}").format(
+				_("Insurance Claim already submitted for Coverage Eligibilities<br>{}").format(
 					"<br> ".join(
 						[
-							f"{coverage.insurance_coverage} ({coverage.status}),\
+							f"{coverage.coverage_eligibility} ({coverage.status}),\
 					Insurance Claim: {get_link_to_form(self.doctype, coverage.parent)}"
 							for coverage in claim_coverages
 						]
@@ -188,7 +188,7 @@ class InsuranceClaim(Document):
 			self.payment_account = ""
 
 	@frappe.whitelist()
-	def get_coverages(self):
+	def get_claim_items(self):
 		if not self.insurance_payor or not self.company:
 			frappe.throw(
 				_("Company and Insurance Provider are mandatory"),
@@ -197,7 +197,7 @@ class InsuranceClaim(Document):
 
 		valid_statuses = ["Partly Invoiced", "Invoiced"]
 
-		PatientInsuranceCoverage = frappe.qb.DocType("Patient Insurance Coverage")
+		InsuranceCoverageEligibility = frappe.qb.DocType("Insurance Coverage Eligibility")
 		SalesInvoiceItem = frappe.qb.DocType("Sales Invoice Item")
 		SalesInvoice = frappe.qb.DocType("Sales Invoice")
 		JournalEntryAccount = frappe.qb.DocType("Journal Entry Account")
@@ -205,14 +205,14 @@ class InsuranceClaim(Document):
 		filter_date_based_on = (
 			SalesInvoice.posting_date
 			if self.posting_date_based_on == "Sales Invoice"
-			else PatientInsuranceCoverage.posting_date
+			else InsuranceCoverageEligibility.posting_date
 		)
 
 		coverages = (
-			frappe.qb.from_(PatientInsuranceCoverage)
+			frappe.qb.from_(InsuranceCoverageEligibility)
 			.inner_join(SalesInvoiceItem)
 			.on(
-				(PatientInsuranceCoverage.name == SalesInvoiceItem.insurance_coverage)
+				(InsuranceCoverageEligibility.name == SalesInvoiceItem.coverage_eligibility)
 				& (SalesInvoiceItem.docstatus == 1)
 			)
 			.inner_join(SalesInvoice)
@@ -223,25 +223,25 @@ class InsuranceClaim(Document):
 				& (JournalEntryAccount.reference_detail_no == SalesInvoiceItem.name)
 			)
 			.select(
-				PatientInsuranceCoverage.name.as_("insurance_coverage"),
-				PatientInsuranceCoverage.posting_date.as_("insurance_coverage_posting_date"),
-				PatientInsuranceCoverage.patient,
-				PatientInsuranceCoverage.patient_name,
-				PatientInsuranceCoverage.template_dt,
-				PatientInsuranceCoverage.template_dn,
-				PatientInsuranceCoverage.coverage,
-				PatientInsuranceCoverage.discount,
-				PatientInsuranceCoverage.coverage_amount,
-				PatientInsuranceCoverage.discount_amount,
-				PatientInsuranceCoverage.code_system,
-				PatientInsuranceCoverage.code_value,
-				PatientInsuranceCoverage.code_description,
-				PatientInsuranceCoverage.mode_of_approval,
-				PatientInsuranceCoverage.insurance_plan,
-				PatientInsuranceCoverage.gender,
-				PatientInsuranceCoverage.birth_date,
-				PatientInsuranceCoverage.policy_number,
-				PatientInsuranceCoverage.policy_expiry_date,
+				InsuranceCoverageEligibility.name.as_("coverage_eligibility"),
+				InsuranceCoverageEligibility.posting_date.as_("coverage_eligibility_posting_date"),
+				InsuranceCoverageEligibility.patient,
+				InsuranceCoverageEligibility.patient_name,
+				InsuranceCoverageEligibility.template_dt,
+				InsuranceCoverageEligibility.template_dn,
+				InsuranceCoverageEligibility.coverage,
+				InsuranceCoverageEligibility.discount,
+				InsuranceCoverageEligibility.coverage_amount,
+				InsuranceCoverageEligibility.discount_amount,
+				InsuranceCoverageEligibility.code_system,
+				InsuranceCoverageEligibility.code_value,
+				InsuranceCoverageEligibility.code_description,
+				InsuranceCoverageEligibility.mode_of_approval,
+				InsuranceCoverageEligibility.insurance_plan,
+				InsuranceCoverageEligibility.gender,
+				InsuranceCoverageEligibility.birth_date,
+				InsuranceCoverageEligibility.policy_number,
+				InsuranceCoverageEligibility.policy_expiry_date,
 				SalesInvoice.name.as_("sales_invoice"),
 				SalesInvoice.posting_date.as_("sales_invoice_posting_date"),
 				SalesInvoiceItem.item_code,
@@ -254,34 +254,37 @@ class InsuranceClaim(Document):
 				JournalEntryAccount.parent.as_("journal_entry"),
 				ValueWrapper("Draft").as_("status"),
 			)
-			.where(PatientInsuranceCoverage.docstatus == 1)
-			.where(PatientInsuranceCoverage.company == self.company)
-			.where(PatientInsuranceCoverage.insurance_payor == self.insurance_payor)
-			.where(PatientInsuranceCoverage.patient == self.patient)
-			.where(PatientInsuranceCoverage.insurance_policy == self.insurance_policy)
+			.where(InsuranceCoverageEligibility.docstatus == 1)
+			.where(InsuranceCoverageEligibility.company == self.company)
+			.where(InsuranceCoverageEligibility.insurance_payor == self.insurance_payor)
+			.where(InsuranceCoverageEligibility.patient == self.patient)
+			.where(InsuranceCoverageEligibility.insurance_policy == self.insurance_policy)
 			.where(filter_date_based_on.between(self.from_date, self.to_date))
-			.where(PatientInsuranceCoverage.status.isin(valid_statuses))
-			.where(PatientInsuranceCoverage.paid_amount < PatientInsuranceCoverage.coverage_amount_invoiced)
-			.orderby(PatientInsuranceCoverage.patient, order=Order.asc)
+			.where(InsuranceCoverageEligibility.status.isin(valid_statuses))
+			.where(
+				InsuranceCoverageEligibility.paid_amount
+				< InsuranceCoverageEligibility.coverage_amount_invoiced
+			)
+			.orderby(InsuranceCoverageEligibility.patient, order=Order.asc)
 			.orderby(filter_date_based_on, order=Order.desc)
 			.run(as_dict=True)
 		)
 
 		if not coverages:
 			frappe.throw(
-				_("No matching Patient Insurance Coverages found, please check the filters"),
+				_("No matching Insurance Coverage Eligibility found, please check the filters"),
 				title=_("No Data"),
 			)
 
 		for coverage in coverages:
-			self.append("coverages", coverage)
+			self.append("items", coverage)
 
 
-def update_insurance_coverage_status(coverage):
+def update_coverage_eligibility_status(coverage):
 	"""
-	update status of Patient Insurance Coverage
+	update status of Insurance Coverage Eligibility
 	"""
-	coverage_doc = frappe.get_doc("Patient Insurance Coverage", coverage.insurance_coverage)
+	coverage_doc = frappe.get_doc("Insurance Coverage Eligibility", coverage.coverage_eligibility)
 
 	coverage_doc.db_set({"approved_amount": coverage.approved_amount, "paid_amount": coverage.paid_amount})
 
@@ -299,22 +302,22 @@ def update_insurance_coverage_status(coverage):
 def validate_payment_entry_and_set_claim_fields(doc, method):
 	"""
 	hook Payment Entry validate
-	if reference_doctype is journal entry and journal_entry has insurance_coverage link validate an approved claim is present
+	if reference_doctype is journal entry and journal_entry has coverage_eligibility link validate an approved claim is present
 	if approved claim is available, set links in Payment Entry Reference
 	"""
 	for pe_ref in doc.get("references"):
 		if pe_ref.get("reference_doctype") == "Journal Entry":
-			insurance_coverage = frappe.db.get_value(
-				"Journal Entry", pe_ref.get("reference_name"), "insurance_coverage"
+			coverage_eligibility = frappe.db.get_value(
+				"Journal Entry", pe_ref.get("reference_name"), "coverage_eligibility"
 			)
-			if not insurance_coverage:
+			if not coverage_eligibility:
 				continue
 
 			claim_details = frappe.db.get_value(
-				"Insurance Claim Coverage",
+				"Insurance Claim Item",
 				filters={
 					"journal_entry": pe_ref.get("reference_name"),
-					"insurance_coverage": insurance_coverage,
+					"coverage_eligibility": coverage_eligibility,
 					"status": "Approved",
 				},
 				fieldname=["name", "parent"],
@@ -331,13 +334,13 @@ def validate_payment_entry_and_set_claim_fields(doc, method):
 				)
 
 			pe_ref.insurance_claim = claim_details.parent
-			pe_ref.insurance_claim_coverage = claim_details.name
+			pe_ref.insurance_claim_item = claim_details.name
 
 
 def update_claim_paid_amount(pe, method):
 	"""
 	hook Payment Entry on_submit / on_cancel
-	update paid amount in Insurance Claim Coverage
+	update paid amount in Insurance Claim Item
 	"""
 	if not pe.payment_type == "Receive":
 		return
@@ -348,7 +351,7 @@ def update_claim_paid_amount(pe, method):
 
 	for claim in insurance_claims:
 		claim = frappe.get_doc("Insurance Claim", claim)
-		for claim_coverage in claim.coverages:
+		for claim_coverage in claim.items:
 			# process claim coverage based on journal entry
 
 			if claim_coverage.status not in ["Approved", "Completed"]:
@@ -393,28 +396,28 @@ def create_payment_entry(doc: str | dict | Document):
 	coverage_names = []
 	# add references
 	references = []
-	for coverage in doc.coverages:
+	for coverage in doc.get("items"):
 		if coverage.get("status") == "Approved" and coverage.get("journal_entry"):
 			references.append(
 				{
 					"reference_doctype": "Journal Entry",
 					"reference_name": coverage.get("journal_entry"),
 					"insurance_claim": coverage.get("parent"),
-					"insurance_claim_coverage": coverage.get("name"),
+					"insurance_claim_item": coverage.get("name"),
 					"total_amount": coverage.get("allocated_amount"),
 					"outstanding_amount": coverage.get("allocated_amount"),
 					"allocated_amount": coverage.get("allocated_amount"),
 				}
 			)
 			# build remarks
-			coverage_names.append(coverage.get("insurance_coverage"))
+			coverage_names.append(coverage.get("coverage_eligibility"))
 
 	if references:
 		pe.update({"references": references})
 	else:
-		frappe.throw(_("No Insurance Claim Coverages in Approved status to create Payment Entry"))
+		frappe.throw(_("No Insurance Claim Items in Approved status to create Payment Entry"))
 
-	pe.remarks = _("Payment Entry against Insurance Coverages {} via Insurance Claim {}").format(
+	pe.remarks = _("Payment Entry against Coverage Eligibilities {} via Insurance Claim {}").format(
 		", ".join(coverage_names), doc.name
 	)
 

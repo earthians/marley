@@ -12,7 +12,7 @@
  "doctype": "Module Onboarding",
  "idx": 0,
  "is_complete": 0,
- "modified": "2026-10-24 18:29:21.290640",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Insurance Onboarding",
@@ -24,11 +24,11 @@
   },
   {
    "is_optional": 0,
-   "step": "Create Insurance Payor Eligibility Plan"
+   "step": "Create Insurance Plan"
   },
   {
    "is_optional": 0,
-   "step": "Create Patient Insurance Coverage"
+   "step": "Create Insurance Coverage Eligibility"
   },
   {
    "is_optional": 1,

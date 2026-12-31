@@ -1,7 +1,7 @@
 // Copyright (c) 2020, Frappe Technologies Pvt. Ltd. and contributors
 // For license information, please see license.txt
 
-frappe.ui.form.on("Patient Insurance Coverage", {
+frappe.ui.form.on("Insurance Coverage Eligibility", {
 	refresh: function (frm) {
 		frm.ignore_doctypes_on_cancel_all = [frm.doc.service_doctype];
 
@@ -87,10 +87,10 @@ frappe.ui.form.on("Patient Insurance Coverage", {
 		}
 
 		// Allow creating eligibility if coverage does not linked to one
-		if (!frm.doc.item_eligibility && frm.doc.docstatus === 1) {
+		if (!frm.doc.plan_benefit && frm.doc.docstatus === 1) {
 			frm.add_custom_button(__("Create Coverage"), () => {
 				frappe.call({
-					method: "healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage.create_insurance_eligibility",
+					method: "healthcare.healthcare.doctype.insurance_coverage_eligibility.insurance_coverage_eligibility.create_insurance_eligibility",
 					args: { doc: frm.doc },
 					freeze: true,
 					callback: function (r) {

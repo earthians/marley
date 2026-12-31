@@ -287,7 +287,7 @@
    "fieldname": "insurance_policy",
    "fieldtype": "Link",
    "label": "Insurance Policy",
-   "options": "Patient Insurance Policy"
+   "options": "Insurance Policy"
   },
   {
    "fetch_from": "insurance_policy.insurance_payor",
@@ -345,7 +345,7 @@
    "link_fieldname": "emergency_record"
   }
  ],
- "modified": "2026-08-24 17:03:29.239365",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Emergency Record",

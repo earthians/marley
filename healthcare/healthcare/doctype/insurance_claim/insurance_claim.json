@@ -34,7 +34,7 @@
   "column_break_24",
   "posting_date_based_on",
   "section_break_8",
-  "coverages",
+  "items",
   "insurance_claim_amount",
   "section_break_15",
   "approved_amount",
@@ -101,17 +101,17 @@
   },
   {
    "allow_on_submit": 1,
-   "fieldname": "coverages",
+   "fieldname": "items",
    "fieldtype": "Table",
    "no_copy": 1,
-   "options": "Insurance Claim Coverage"
+   "options": "Insurance Claim Item"
   },
   {
    "fieldname": "posting_date_based_on",
    "fieldtype": "Select",
    "in_standard_filter": 1,
    "label": "Posting Date Based on",
-   "options": "Insurance Coverage\nSales Invoice",
+   "options": "Coverage Eligibility\nSales Invoice",
    "reqd": 1
   },
   {
@@ -238,7 +238,7 @@
    "fieldname": "insurance_policy",
    "fieldtype": "Link",
    "label": "Insurance Policy",
-   "options": "Patient Insurance Policy",
+   "options": "Insurance Policy",
    "reqd": 1
   },
   {
@@ -246,7 +246,7 @@
    "fieldname": "insurance_plan",
    "fieldtype": "Link",
    "label": "Insurance Plan",
-   "options": "Insurance Payor Eligibility Plan",
+   "options": "Insurance Plan",
    "read_only": 1
   },
   {
@@ -284,7 +284,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2025-12-25 09:39:02.134891",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Insurance Claim",

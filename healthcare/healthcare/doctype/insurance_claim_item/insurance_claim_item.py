@@ -6,5 +6,5 @@
 from frappe.model.document import Document
 
 
-class InsuranceClaimCoverage(Document):
+class InsuranceClaimItem(Document):
 	pass

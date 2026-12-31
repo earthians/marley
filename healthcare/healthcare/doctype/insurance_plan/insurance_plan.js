@@ -1,7 +1,7 @@
 // Copyright (c) 2020, Frappe Technologies Pvt. Ltd. and contributors
 // For license information, please see license.txt
 
-frappe.ui.form.on("Insurance Payor Eligibility Plan", {
+frappe.ui.form.on("Insurance Plan", {
 	onload: function (frm) {
 		frm.set_query("price_list", function () {
 			return {

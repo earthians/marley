@@ -42,8 +42,8 @@ from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings impor
 	get_income_account,
 	get_receivable_account,
 )
-from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
-	make_insurance_coverage as generate_insurance_coverage,
+from healthcare.healthcare.doctype.insurance_coverage_eligibility.insurance_coverage_eligibility import (
+	make_coverage_eligibility as generate_coverage_eligibility,
 )
 from healthcare.healthcare.utils import get_appointment_billing_item_and_rate
 
@@ -85,7 +85,7 @@ class PatientAppointment(Document):
 
 		doc_before_save = self.get_doc_before_save()
 		if doc_before_save and not doc_before_save.insurance_policy == self.insurance_policy:
-			self.make_insurance_coverage()
+			self.make_coverage_eligibility()
 
 	def on_payment_authorized(self, payment_status):
 		if payment_status in ["Authorized", "Completed"]:
@@ -102,20 +102,20 @@ class PatientAppointment(Document):
 				# TODO: apply insurance coverage
 				frappe.msgprint(
 					_(
-						"Insurance Coverage not created!<br>Not supported as <b>Automate Appointment Invoicing</b> enabled"
+						"Coverage Eligibility not created!<br>Not supported as <b>Automate Appointment Invoicing</b> enabled"
 					),
 					alert=True,
 					indicator="warning",
 				)
 			else:
-				self.make_insurance_coverage()
+				self.make_coverage_eligibility()
 
 		if self.service_request:
 			frappe.db.set_value("Service Request", self.service_request, "status", "completed-Request Status")
 
-	def make_insurance_coverage(self):
+	def make_coverage_eligibility(self):
 		billing_detail = get_appointment_billing_item_and_rate(self)
-		coverage = generate_insurance_coverage(
+		coverage = generate_coverage_eligibility(
 			patient=self.patient,
 			policy=self.insurance_policy,
 			company=self.company,
@@ -129,7 +129,7 @@ class PatientAppointment(Document):
 		if coverage and coverage.get("coverage"):
 			self.db_set(
 				{
-					"insurance_coverage": coverage.get("coverage"),
+					"coverage_eligibility": coverage.get("coverage"),
 					"coverage_status": coverage.get("coverage_status"),
 				}
 			)
@@ -688,8 +688,8 @@ def cancel_appointment(appointment_id):
 	if not appointment.practitioner:
 		return
 
-	if appointment.insurance_coverage:
-		coverage = frappe.get_doc("Patient Insurance Coverage", appointment.insurance_coverage)
+	if appointment.coverage_eligibility:
+		coverage = frappe.get_doc("Insurance Coverage Eligibility", appointment.coverage_eligibility)
 		coverage.cancel()
 
 	if appointment.service_request:
@@ -1147,7 +1147,7 @@ def make_encounter(source_name: str, target_doc: Document | None = None) -> Docu
 					["company", "company"],
 					["appointment_type", "appointment_type"],
 					["insurance_policy", "insurance_policy"],
-					["insurance_coverage", "insurance_coverage"],
+					["coverage_eligibility", "coverage_eligibility"],
 				],
 			}
 		},

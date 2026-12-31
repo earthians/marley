@@ -320,11 +320,11 @@ var get_checked_values = function ($results) {
 				if (
 					$(this).attr("data-insurance-coverage-policy-number") != "undefined"
 				) {
-					checked_values["patient_insurance_policy"] = $(this).attr(
+					checked_values["policy_number"] = $(this).attr(
 						"data-insurance-coverage-policy-number",
 					);
 				} else {
-					checked_values["patient_insurance_policy"] = false;
+					checked_values["policy_number"] = false;
 				}
 				if ($(this).attr("data-coverage-percentage") != "undefined") {
 					checked_values["coverage_percentage"] = $(this).attr(
@@ -333,12 +333,12 @@ var get_checked_values = function ($results) {
 				} else {
 					checked_values["coverage_percentage"] = false;
 				}
-				if ($(this).attr("data-insurance-coverage") != "undefined") {
-					checked_values["insurance_coverage"] = $(this).attr(
-						"data-insurance-coverage",
+				if ($(this).attr("data-coverage-eligibility") != "undefined") {
+					checked_values["coverage_eligibility"] = $(this).attr(
+						"data-coverage-eligibility",
 					);
 				} else {
-					checked_values["insurance_coverage"] = false;
+					checked_values["coverage_eligibility"] = false;
 				}
 
 				return checked_values;
@@ -445,9 +445,9 @@ var list_row_data_items = function (head, $row, result, invoice_healthcare_servi
 				data-insurance-coverage-rate = ${result.coverage_rate}
 				data-insurance-coverage-qty = ${result.coverage_qty}
 				data-insurance-coverage-company = "${result.insurance_payor}"
-				data-insurance-coverage-policy-number = "${result.patient_insurance_policy}"
+				data-insurance-coverage-policy-number = "${result.policy_number}"
 				data-coverage-percentage = ${result.coverage_percentage}
-				data-insurance-coverage = ${result.insurance_coverage}>
+				data-coverage-eligibility = ${result.coverage_eligibility}>
 				</div>`).append($row));
 	} else {
 		head
@@ -524,22 +524,22 @@ frappe.ui.form.on("Sales Invoice Item", {
 	// disable qty / rate change for items covered by insurance
 	qty: function (frm, cdt, cdn) {
 		var d = locals[cdt][cdn];
-		if (d.insurance_coverage && d.qty > d.coverage_qty) {
+		if (d.coverage_eligibility && d.qty > d.coverage_qty) {
 			frappe.throw(
 				__(
-					"Row #{0} Item under Insurance Coverage {1}, quantity cannot be more than approved quantity <b>{2}</b>",
-					[d.idx, d.insurance_coverage, d.coverage_qty],
+					"Row #{0} Item under Coverage Eligibility {1}, quantity cannot be more than approved quantity <b>{2}</b>",
+					[d.idx, d.coverage_eligibility, d.coverage_qty],
 				),
 			);
 		}
 	},
 	rate: function (frm, cdt, cdn) {
 		var d = locals[cdt][cdn];
-		if (d.insurance_coverage && d.rate != d.coverage_rate) {
+		if (d.coverage_eligibility && d.rate != d.coverage_rate) {
 			frappe.throw(
 				__(
-					"Row #{0} Item under Insurance Coverage {1}, rate should be equal to approved rate<b>{2}</b>",
-					[d.idx, d.insurance_coverage, d.coverage_rate],
+					"Row #{0} Item under Coverage Eligibility {1}, rate should be equal to approved rate<b>{2}</b>",
+					[d.idx, d.coverage_eligibility, d.coverage_rate],
 				),
 			);
 		}

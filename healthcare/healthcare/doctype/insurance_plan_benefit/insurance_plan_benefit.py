@@ -14,7 +14,7 @@ class CoverageOverlapError(frappe.ValidationError):
 	pass
 
 
-class ItemInsuranceEligibility(Document):
+class InsurancePlanBenefit(Document):
 	def validate(self):
 		if self.eligibility_for == "Service":
 			self.set_service_item()
@@ -44,36 +44,36 @@ class ItemInsuranceEligibility(Document):
 				frappe.throw(_("<b>Valid From</b> date cannot be after <b>Valid Till</b> date"))
 
 	def validate_overlaps(self):
-		item_eligibility = frappe.qb.DocType("Item Insurance Eligibility")
+		plan_benefit = frappe.qb.DocType("Insurance Plan Benefit")
 
 		query = (
-			frappe.qb.from_(item_eligibility)
-			.select(item_eligibility.name)
+			frappe.qb.from_(plan_benefit)
+			.select(plan_benefit.name)
 			.where(
-				(item_eligibility.name != self.name)
-				& (item_eligibility.is_active == 1)
+				(plan_benefit.name != self.name)
+				& (plan_benefit.is_active == 1)
 				& (
 					frappe.qb.terms.Case()
-					.when(item_eligibility.insurance_plan.isnull(), "")
-					.else_(item_eligibility.insurance_plan)
+					.when(plan_benefit.insurance_plan.isnull(), "")
+					.else_(plan_benefit.insurance_plan)
 					== (self.insurance_plan or "")
 				)
 				& (
 					frappe.qb.terms.Case()
-					.when(item_eligibility.item_code.isnull(), "")
-					.else_(item_eligibility.item_code)
+					.when(plan_benefit.item_code.isnull(), "")
+					.else_(plan_benefit.item_code)
 					== (self.item_code or "")
 				)
 				& (
 					frappe.qb.terms.Case()
-					.when(item_eligibility.template_dt.isnull(), "")
-					.else_(item_eligibility.template_dt)
+					.when(plan_benefit.template_dt.isnull(), "")
+					.else_(plan_benefit.template_dt)
 					== (self.template_dt or "")
 				)
 				& (
 					frappe.qb.terms.Case()
-					.when(item_eligibility.template_dn.isnull(), "")
-					.else_(item_eligibility.template_dn)
+					.when(plan_benefit.template_dn.isnull(), "")
+					.else_(plan_benefit.template_dn)
 					== (self.template_dn or "")
 				)
 			)
@@ -81,22 +81,22 @@ class ItemInsuranceEligibility(Document):
 
 		if self.valid_till:
 			query = query.where(
-				(item_eligibility.valid_till.isnotnull())
+				(plan_benefit.valid_till.isnotnull())
 				& (
-					(item_eligibility.valid_from >= self.valid_from)
-					& (item_eligibility.valid_from <= self.valid_till)
-					| (item_eligibility.valid_till >= self.valid_from)
-					& (item_eligibility.valid_till <= self.valid_till)
+					(plan_benefit.valid_from >= self.valid_from)
+					& (plan_benefit.valid_from <= self.valid_till)
+					| (plan_benefit.valid_till >= self.valid_from)
+					& (plan_benefit.valid_till <= self.valid_till)
 				)
 			)
 		else:
-			query = query.where(item_eligibility.valid_from == self.valid_from)
+			query = query.where(plan_benefit.valid_from == self.valid_from)
 
 		overlap = query.run(as_dict=True)
 
 		if overlap:
 			frappe.throw(
-				_("Item Eligibility overlaps with {eligibility}").format(
+				_("Insurance Plan Benefit overlaps with {eligibility}").format(
 					eligibility=get_link_to_form(self.doctype, overlap[0]["name"])
 				),
 				CoverageOverlapError,
@@ -130,7 +130,7 @@ def get_insurance_eligibility(
 	on_date = getdate(on_date) or getdate()
 
 	def get_query(include_null_till):
-		Eligibility = frappe.qb.DocType("Item Insurance Eligibility")
+		Eligibility = frappe.qb.DocType("Insurance Plan Benefit")
 		query = (
 			frappe.qb.from_(Eligibility)
 			.select(
