@@ -1,4 +1,4 @@
-frappe.listview_settings["Patient Insurance Coverage"] = {
+frappe.listview_settings["Insurance Coverage Eligibility"] = {
 	add_fields: ["name", "status"],
 	filters: [["docstatus", "=", "1"]],
 	get_indicator: function (doc) {

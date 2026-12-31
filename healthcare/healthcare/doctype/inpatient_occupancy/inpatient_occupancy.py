@@ -29,7 +29,7 @@ def get_occupancy(occupancy_name, for_update=False):
 			"check_out",
 			"billed_qty",
 			"invoiced",
-			"insurance_coverage",
+			"coverage_eligibility",
 		],
 		as_dict=True,
 		for_update=for_update,
@@ -109,11 +109,11 @@ def get_waived_qty(occupancy, unit_type, billed_qty, invoiced):
 
 def get_valid_coverage(occupancy, company, for_update=False):
 	"""The stay's insurance approval, while it can still be billed."""
-	if not occupancy.insurance_coverage:
+	if not occupancy.coverage_eligibility:
 		return None
 	coverage = frappe.db.get_value(
-		"Patient Insurance Coverage",
-		occupancy.insurance_coverage,
+		"Insurance Coverage Eligibility",
+		occupancy.coverage_eligibility,
 		[
 			"name",
 			"status",
@@ -224,8 +224,8 @@ def get_coverage_rent_line(occupancy, unit_type, coverage):
 	return {
 		"reference_type": "Inpatient Occupancy",
 		"reference_name": occupancy.name,
-		"insurance_coverage": coverage.name,
-		"patient_insurance_policy": coverage.policy_number,
+		"coverage_eligibility": coverage.name,
+		"policy_number": coverage.policy_number,
 		"insurance_payor": coverage.insurance_payor,
 		"service": coverage.item_code,
 		"rate": coverage.price_list_rate,

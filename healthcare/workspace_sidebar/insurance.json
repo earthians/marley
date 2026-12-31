@@ -63,7 +63,7 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Coverage",
-   "link_to": "Patient Insurance Coverage",
+   "link_to": "Insurance Coverage Eligibility",
    "link_type": "DocType",
    "modified": "2025-11-23 20:15:54.032273",
    "modified_by": "Administrator",
@@ -85,8 +85,8 @@
    "idx": 4,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Eligibility Plan",
-   "link_to": "Insurance Payor Eligibility Plan",
+   "label": "Insurance Plan",
+   "link_to": "Insurance Plan",
    "link_type": "DocType",
    "modified": "2025-11-23 20:15:54.032273",
    "modified_by": "Administrator",
@@ -122,7 +122,7 @@
    "type": "Link"
   }
  ],
- "modified": "2025-11-23 20:15:54.032273",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Insurance",

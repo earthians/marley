@@ -10,7 +10,7 @@
   "left",
   "check_out",
   "invoiced",
-  "insurance_coverage",
+  "coverage_eligibility",
   "coverage_status"
  ],
  "fields": [
@@ -51,14 +51,14 @@
    "read_only": 1
   },
   {
-   "fieldname": "insurance_coverage",
+   "fieldname": "coverage_eligibility",
    "fieldtype": "Link",
-   "label": "Insurance Coverage",
-   "options": "Patient Insurance Coverage",
+   "label": "Coverage Eligibility",
+   "options": "Insurance Coverage Eligibility",
    "read_only": 1
   },
   {
-   "fetch_from": "insurance_coverage.status",
+   "fetch_from": "coverage_eligibility.status",
    "fieldname": "coverage_status",
    "fieldtype": "Data",
    "label": "Coverage Status",
@@ -68,7 +68,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-06-15 00:00:00.000000",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Emergency Occupancy",

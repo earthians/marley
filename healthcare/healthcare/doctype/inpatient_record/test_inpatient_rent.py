@@ -708,7 +708,7 @@ class TestInpatientRent(HealthcareTestSuite):
 			self.assertEqual([], write_rent_rows(record))
 
 			frappe.db.set_value(
-				"Patient Insurance Coverage", coverage, "coverage_validity_end_date", "2026-11-12"
+				"Insurance Coverage Eligibility", coverage, "coverage_validity_end_date", "2026-11-12"
 			)
 			schedule_discharge(frappe.as_json({"patient": record.patient}))
 			self.assertRaises(
@@ -919,7 +919,7 @@ def insure_stay(record, qty):
 	"""An approved coverage for the first stay; the policy behind it is not needed for rent."""
 	coverage = frappe.get_doc(
 		{
-			"doctype": "Patient Insurance Coverage",
+			"doctype": "Insurance Coverage Eligibility",
 			"name": "_Test Bed Rent Coverage",
 			"patient": record.patient,
 			"company": record.company,
@@ -936,7 +936,7 @@ def insure_stay(record, qty):
 	)
 	coverage.db_insert()
 	frappe.db.set_value(
-		"Inpatient Occupancy", record.inpatient_occupancies[0].name, "insurance_coverage", coverage.name
+		"Inpatient Occupancy", record.inpatient_occupancies[0].name, "coverage_eligibility", coverage.name
 	)
 	record.reload()
 	return coverage.name
@@ -945,7 +945,7 @@ def insure_stay(record, qty):
 def rent_lines(record):
 	services = get_inpatient_services_to_invoice(frappe.get_doc("Patient", record.patient), record.company)
 	return [
-		(service["qty"], service.get("insurance_coverage"))
+		(service["qty"], service.get("coverage_eligibility"))
 		for service in services
 		if service["reference_type"] == "Inpatient Occupancy"
 	]
@@ -960,9 +960,12 @@ def invoice(reference_dt, reference_dn, qty, method="on_submit"):
 	bill([rent_line(reference_dt, reference_dn, qty)], method)
 
 
-def rent_line(reference_dt, reference_dn, qty, insurance_coverage=None):
+def rent_line(reference_dt, reference_dn, qty, coverage_eligibility=None):
 	return frappe._dict(
-		reference_dt=reference_dt, reference_dn=reference_dn, qty=qty, insurance_coverage=insurance_coverage
+		reference_dt=reference_dt,
+		reference_dn=reference_dn,
+		qty=qty,
+		coverage_eligibility=coverage_eligibility,
 	)
 
 
@@ -978,8 +981,8 @@ def bill(items, method="on_submit"):
 	update_rent_invoice(sales_invoice)
 	sign = 1 if method == "on_submit" else -1
 	for item in items:
-		if item.insurance_coverage:
-			coverage = frappe.get_doc("Patient Insurance Coverage", item.insurance_coverage)
+		if item.coverage_eligibility:
+			coverage = frappe.get_doc("Insurance Coverage Eligibility", item.coverage_eligibility)
 			coverage.update_invoice_details(sign * item.qty, 0)
 
 

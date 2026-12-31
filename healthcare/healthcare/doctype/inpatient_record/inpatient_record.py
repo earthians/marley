@@ -35,10 +35,10 @@ from healthcare.healthcare.doctype.inpatient_occupancy.inpatient_occupancy impor
 	is_rent_row_pending,
 )
 from healthcare.healthcare.doctype.inpatient_occupancy.legacy_rent import get_legacy_rows
-from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
-from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
-	make_insurance_coverage as generate_insurance_coverage,
+from healthcare.healthcare.doctype.insurance_coverage_eligibility.insurance_coverage_eligibility import (
+	make_coverage_eligibility as generate_coverage_eligibility,
 )
+from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
 from healthcare.healthcare.utils import get_default_selling_price_list, validate_nursing_tasks
 
 ADMISSION_ORDER_FIELDS = (
@@ -273,31 +273,31 @@ class InpatientRecord(Document):
 		)
 
 	@frappe.whitelist()
-	def create_insurance_coverage(self):
+	def create_coverage_eligibility(self):
 		if self.insurance_policy and self.inpatient_occupancies:
-			if any(not data_row.insurance_coverage for data_row in self.inpatient_occupancies):
+			if any(not data_row.coverage_eligibility for data_row in self.inpatient_occupancies):
 				for inpatient_occupancy in self.inpatient_occupancies:
-					if inpatient_occupancy.left and not inpatient_occupancy.insurance_coverage:
+					if inpatient_occupancy.left and not inpatient_occupancy.coverage_eligibility:
 						service_unit_type = frappe.db.get_value(
 							"Healthcare Service Unit", inpatient_occupancy.service_unit, "service_unit_type"
 						)
 						service_unit_type = frappe.get_doc("Healthcare Service Unit Type", service_unit_type)
 						qty = get_claim_qty(inpatient_occupancy, service_unit_type)
-						coverage = self.make_insurance_coverage(service_unit_type.name, qty)
+						coverage = self.make_coverage_eligibility(service_unit_type.name, qty)
 						if coverage and coverage.get("coverage"):
 							frappe.db.set_value(
 								"Inpatient Occupancy",
 								inpatient_occupancy.name,
 								{
-									"insurance_coverage": coverage.get("coverage"),
+									"coverage_eligibility": coverage.get("coverage"),
 									"coverage_status": coverage.get("coverage_status"),
 								},
 							)
 			else:
 				frappe.throw(_("Claim already created for all Inpatient Occupancies"))
 
-	def make_insurance_coverage(self, service_unit_type, qty):
-		return generate_insurance_coverage(
+	def make_coverage_eligibility(self, service_unit_type, qty):
+		return generate_coverage_eligibility(
 			patient=self.patient,
 			policy=self.insurance_policy,
 			company=self.company,

@@ -62,10 +62,10 @@ frappe.ui.form.on("Emergency Record", {
 			);
 			if (frm.doc.insurance_policy) {
 				frm.add_custom_button(
-					__("Insurance Coverage"),
+					__("Coverage Eligibility"),
 					() =>
 						frm
-							.call("create_insurance_coverage")
+							.call("create_coverage_eligibility")
 							.then(() => frm.reload_doc()),
 					__("Create"),
 				);

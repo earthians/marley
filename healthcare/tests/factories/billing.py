@@ -59,23 +59,23 @@ def invoice_items(patient, rows, submit=True):
 	return sales_invoice
 
 
-def create_item_insurance_eligibility(eligibility_for, template_dt, template_dn, eligibility_plan):
+def create_insurance_plan_benefit(eligibility_for, template_dt, template_dn, insurance_plan):
 	if not frappe.db.exists(
 		{
-			"doctype": "Item Insurance Eligibility",
+			"doctype": "Insurance Plan Benefit",
 			"template_dt": template_dt,
 			"template_dn": template_dn,
 			"is_active": 1,
 		}
 	):
-		eligibility = frappe.new_doc("Item Insurance Eligibility")
+		eligibility = frappe.new_doc("Insurance Plan Benefit")
 		eligibility.eligibility_for = eligibility_for
 		eligibility.template_dt = template_dt
 		eligibility.template_dn = template_dn
 		eligibility.coverage = 80
 		eligibility.discount = 20
 		eligibility.valid_till = add_years(today(), 1)
-		eligibility.insurance_plan = eligibility_plan
+		eligibility.insurance_plan = insurance_plan
 		eligibility.save()
 
 
@@ -98,28 +98,28 @@ def create_insured_appointment(patient, practitioner, appointment_date, appointm
 	return appointment
 
 
-def create_payor_insurance_eligibility_plan():
+def create_insurance_plan():
 	if not frappe.db.exists(
 		{
-			"doctype": "Insurance Payor Eligibility Plan",
+			"doctype": "Insurance Plan",
 			"insurance_payor": "_Test Insurance Payor",
 			"price_list": "Standard Selling",
 		}
 	):
-		eligibility_plan = frappe.new_doc("Insurance Payor Eligibility Plan")
-		eligibility_plan.insurance_plan_name = "_Test Insurance Payor Eligibility Plan"
-		eligibility_plan.insurance_payor = "_Test Insurance Payor"
-		eligibility_plan.price_list = "Standard Selling"
-		eligibility_plan.save()
-		return eligibility_plan.name
+		insurance_plan = frappe.new_doc("Insurance Plan")
+		insurance_plan.insurance_plan_name = "_Test Insurance Plan"
+		insurance_plan.insurance_payor = "_Test Insurance Payor"
+		insurance_plan.price_list = "Standard Selling"
+		insurance_plan.save()
+		return insurance_plan.name
 	else:
-		return "_Test Insurance Payor Eligibility Plan"
+		return "_Test Insurance Plan"
 
 
 def invoice_insured_appointments(appointment_doc, appointments_to_invoice):
 	coverage_details = frappe.get_cached_value(
-		"Patient Insurance Coverage",
-		appointment_doc.insurance_coverage,
+		"Insurance Coverage Eligibility",
+		appointment_doc.coverage_eligibility,
 		[
 			"status",
 			"coverage",
@@ -145,8 +145,8 @@ def invoice_insured_appointments(appointment_doc, appointments_to_invoice):
 
 	item = sales_invoice.append("items", {})
 	item = get_appointment_item(appointment_doc, item)
-	item.insurance_coverage = appointment_doc.insurance_coverage
-	item.patient_insurance_policy = coverage_details.policy_number
+	item.coverage_eligibility = appointment_doc.coverage_eligibility
+	item.policy_number = coverage_details.policy_number
 	item.insurance_payor = coverage_details.insurance_payor
 	item.service = coverage_details.item_code
 	item.rate = coverage_details.price_list_rate
@@ -161,7 +161,7 @@ def invoice_insured_appointments(appointment_doc, appointments_to_invoice):
 
 	item.amount = flt(item.rate) * flt(item.qty)
 
-	if item.insurance_coverage:
+	if item.coverage_eligibility:
 		item.insurance_coverage_amount = flt(item.amount) * 0.01 * flt(item.coverage_percentage)
 
 	# Add payments if payment details are supplied else proceed to create invoice as Unpaid
@@ -178,13 +178,13 @@ def invoice_insured_appointments(appointment_doc, appointments_to_invoice):
 	return sales_invoice.name
 
 
-def get_new_insurance_policy(patient, eligibility_plan=None):
-	insurance_policy = frappe.new_doc("Patient Insurance Policy")
+def get_new_insurance_policy(patient, insurance_plan=None):
+	insurance_policy = frappe.new_doc("Insurance Policy")
 	insurance_policy.insurance_payor = "_Test Insurance Payor"
 	insurance_policy.patient = patient
 	insurance_policy.policy_expiry_date = add_days(today(), 5)
 	insurance_policy.policy_number = "123"
-	insurance_policy.insurance_plan = eligibility_plan
+	insurance_policy.insurance_plan = insurance_plan
 	return insurance_policy
 
 
