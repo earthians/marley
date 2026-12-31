@@ -38,7 +38,7 @@
   "coverage_validity_end_date",
   "price_list",
   "price_list_rate",
-  "item_eligibility",
+  "plan_benefit",
   "insurance_plan",
   "column_break_24",
   "discount",
@@ -90,7 +90,7 @@
    "fieldname": "insurance_policy",
    "fieldtype": "Link",
    "label": "Insurance Policy",
-   "options": "Patient Insurance Policy",
+   "options": "Insurance Policy",
    "reqd": 1,
    "search_index": 1
   },
@@ -161,7 +161,7 @@
    "fieldtype": "Link",
    "label": "Amended From",
    "no_copy": 1,
-   "options": "Patient Insurance Coverage",
+   "options": "Insurance Coverage Eligibility",
    "print_hide": 1,
    "read_only": 1
   },
@@ -219,7 +219,7 @@
    "read_only_depends_on": "eval: doc.template_dt"
   },
   {
-   "description": "<b>Expiry Date of Patient's Insurance Policy</b> (via Patient Insurance Policy) or <b>Validity End Date of Coverage</b> (via Item Insurance Eligibility)",
+   "description": "<b>Expiry Date of Patient's Insurance Policy</b> (via Insurance Policy) or <b>Validity End Date of Coverage</b> (via Insurance Plan Benefit)",
    "fetch_from": "insurance_policy.policy_expiry_date",
    "fetch_if_empty": 1,
    "fieldname": "coverage_validity_end_date",
@@ -235,9 +235,9 @@
   {
    "fieldname": "insurance_plan",
    "fieldtype": "Link",
-   "label": "Insurance Eligibility Plan",
+   "label": "Insurance Plan",
    "no_copy": 1,
-   "options": "Insurance Payor Eligibility Plan",
+   "options": "Insurance Plan",
    "read_only": 1,
    "search_index": 1
   },
@@ -386,11 +386,11 @@
    "label": "Insurance Claim Details"
   },
   {
-   "fieldname": "item_eligibility",
+   "fieldname": "plan_benefit",
    "fieldtype": "Link",
-   "label": "Item Insurance Eligibility",
+   "label": "Insurance Plan Benefit",
    "no_copy": 1,
-   "options": "Item Insurance Eligibility",
+   "options": "Insurance Plan Benefit",
    "read_only": 1,
    "search_index": 1
   },
@@ -419,10 +419,10 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2025-12-25 09:36:41.734546",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
- "name": "Patient Insurance Coverage",
+ "name": "Insurance Coverage Eligibility",
  "naming_rule": "By \"Naming Series\" field",
  "owner": "Administrator",
  "permissions": [

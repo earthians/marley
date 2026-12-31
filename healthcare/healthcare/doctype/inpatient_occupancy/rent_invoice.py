@@ -38,7 +38,7 @@ def get_stay_qty(invoice):
 		if not occupancy_name:
 			continue
 		qty, patient_qty = stay_qty.get(occupancy_name, (0, 0))
-		patient_line_qty = 0 if item.get("insurance_coverage") else flt(item.qty)
+		patient_line_qty = 0 if item.get("coverage_eligibility") else flt(item.qty)
 		stay_qty[occupancy_name] = (qty + flt(item.qty), patient_qty + patient_line_qty)
 	return stay_qty
 

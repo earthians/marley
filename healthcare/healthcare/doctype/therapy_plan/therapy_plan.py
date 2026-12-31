@@ -143,7 +143,7 @@ def make_therapy_session(
 		therapy_session.invoiced = 1 if sr_doc.billing_status == "Invoiced" else 0
 		therapy_session.insurance_policy = sr_doc.insurance_policy
 		therapy_session.insurance_payor = sr_doc.insurance_payor
-		therapy_session.insurance_coverage = sr_doc.insurance_coverage
+		therapy_session.coverage_eligibility = sr_doc.coverage_eligibility
 		therapy_session.coverage_status = sr_doc.coverage_status
 
 	if frappe.flags.in_test:

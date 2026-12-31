@@ -7,5 +7,5 @@
 from frappe.model.document import Document
 
 
-class InsurancePayorEligibilityPlan(Document):
+class InsurancePlan(Document):
 	pass

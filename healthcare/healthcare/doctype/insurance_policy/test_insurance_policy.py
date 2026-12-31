@@ -5,14 +5,14 @@
 import frappe
 from frappe.utils import add_days, today
 
-from healthcare.healthcare.doctype.patient_insurance_policy.patient_insurance_policy import (
+from healthcare.healthcare.doctype.insurance_policy.insurance_policy import (
 	OverlapError,
 )
 from healthcare.tests.factories.billing import get_new_insurance_policy
 from healthcare.tests.utils import HealthcareTestSuite
 
 
-class TestPatientInsurancePolicy(HealthcareTestSuite):
+class TestInsurancePolicy(HealthcareTestSuite):
 	def test_insurance_policy_overlap(self):
 		patient = "_Test Patient"
 		insurance_policy = get_new_insurance_policy(patient)

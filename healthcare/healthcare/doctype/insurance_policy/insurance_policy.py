@@ -12,7 +12,7 @@ class OverlapError(frappe.ValidationError):
 	pass
 
 
-class PatientInsurancePolicy(Document):
+class InsurancePolicy(Document):
 	def validate(self):
 		self.validate_expiry_date()
 		self.validate_policy_overlap()
@@ -25,7 +25,7 @@ class PatientInsurancePolicy(Document):
 
 	def validate_policy_overlap(self):
 		insurance_policy = frappe.db.exists(
-			"Patient Insurance Policy",
+			"Insurance Policy",
 			{
 				"patient": self.patient,
 				"docstatus": 1,
@@ -40,7 +40,7 @@ class PatientInsurancePolicy(Document):
 					"Patient {0} already has an active insurance policy {1} with the coverage plan {2} for this period"
 				).format(
 					frappe.bold(self.patient),
-					get_link_to_form("Patient Insurance Policy", insurance_policy),
+					get_link_to_form("Insurance Policy", insurance_policy),
 					frappe.bold(self.insurance_plan),
 				),
 				title=_("Duplicate"),
@@ -48,14 +48,14 @@ class PatientInsurancePolicy(Document):
 
 	def validate_policy_number(self):
 		insurance_policy = frappe.db.exists(
-			"Patient Insurance Policy",
+			"Insurance Policy",
 			{"patient": self.patient, "docstatus": 1, "policy_number": self.policy_number},
 		)
 		if insurance_policy:
 			frappe.throw(
 				_("Patient {0} already has an Insurance Policy {1} with the same Policy Number {2}").format(
 					frappe.bold(self.patient),
-					get_link_to_form("Patient Insurance Policy", insurance_policy),
+					get_link_to_form("Insurance Policy", insurance_policy),
 					frappe.bold(self.policy_number),
 				),
 				title=_("Duplicate"),
@@ -68,10 +68,10 @@ class PatientInsurancePolicy(Document):
 
 def is_insurance_policy_valid(policy, on_date=None, company=None):
 	"""
-	Returns True if Patient Insurance Policy is valid
+	Returns True if Insurance Policy is valid
 	#TODO: If company is received, checks if the company has a valid contract
 	"""
-	policy_expiry = frappe.db.get_value("Patient Insurance Policy", policy, ["policy_expiry_date"])
+	policy_expiry = frappe.db.get_value("Insurance Policy", policy, ["policy_expiry_date"])
 	if getdate(policy_expiry) >= (getdate(on_date) or getdate()):
 		return True
 
@@ -84,12 +84,10 @@ def get_insurance_price_lists(insurance_policy, company):
 	"""
 	price_lists = {}
 	insurance_plan, insurance_payor = frappe.db.get_value(
-		"Patient Insurance Policy", insurance_policy, ["insurance_plan", "insurance_payor"]
+		"Insurance Policy", insurance_policy, ["insurance_plan", "insurance_payor"]
 	)
 	if insurance_plan:
-		plan_price_list = frappe.db.get_value(
-			"Insurance Payor Eligibility Plan", insurance_plan, "price_list"
-		)
+		plan_price_list = frappe.db.get_value("Insurance Plan", insurance_plan, "price_list")
 		if plan_price_list:
 			price_lists.update({"plan_price_list": plan_price_list})
 

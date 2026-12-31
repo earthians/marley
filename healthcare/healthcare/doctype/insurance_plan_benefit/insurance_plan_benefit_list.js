@@ -1,4 +1,4 @@
-frappe.listview_settings["Item Insurance Eligibility"] = {
+frappe.listview_settings["Insurance Plan Benefit"] = {
 	add_fields: ["is_active"],
 	get_indicator: function (doc) {
 		if (doc.is_active) {
