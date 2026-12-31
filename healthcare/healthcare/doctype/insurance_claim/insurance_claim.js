@@ -3,7 +3,7 @@
 
 frappe.ui.form.on("Insurance Claim", {
 	onload: function (frm) {
-		frm.set_indicator_formatter("insurance_coverage", coverage => {
+		frm.set_indicator_formatter("coverage_eligibility", coverage => {
 			return {
 				Draft: "red",
 				Submitted: "blue",
@@ -38,8 +38,8 @@ frappe.ui.form.on("Insurance Claim", {
 			};
 		});
 
-		frm.fields_dict["coverages"].grid.wrapper.find(".grid-add-row").hide();
-		frm.fields_dict["coverages"].grid.clear_custom_buttons();
+		frm.fields_dict["items"].grid.wrapper.find(".grid-add-row").hide();
+		frm.fields_dict["items"].grid.clear_custom_buttons();
 
 		if (frm.doc.docstatus == 1) {
 			if (frm.doc.outstanding_amount > 0) {
@@ -64,19 +64,19 @@ frappe.ui.form.on("Insurance Claim", {
 	},
 
 	insurance_policy: function (frm) {
-		frm.trigger("get_insurance_coverages");
+		frm.trigger("get_claim_items");
 	},
 
 	posting_date_based_on: function (frm) {
-		frm.trigger("get_insurance_coverages");
+		frm.trigger("get_claim_items");
 	},
 
 	from_date: function (frm) {
-		frm.trigger("get_insurance_coverages");
+		frm.trigger("get_claim_items");
 	},
 
 	to_date: function (frm) {
-		frm.trigger("get_insurance_coverages");
+		frm.trigger("get_claim_items");
 	},
 
 	insurance_payor: function (frm) {
@@ -96,29 +96,29 @@ frappe.ui.form.on("Insurance Claim", {
 					});
 				});
 		}
-		frm.trigger("get_insurance_coverages");
+		frm.trigger("get_claim_items");
 	},
 
 	fetch_coverages_based_on: function (frm) {
-		frm.trigger("get_insurance_coverages");
+		frm.trigger("get_claim_items");
 	},
 
-	get_insurance_coverages: function (frm) {
+	get_claim_items: function (frm) {
 		if (
 			frm.doc.insurance_payor &&
 			frm.doc.from_date &&
 			frm.doc.to_date &&
 			frm.doc.insurance_policy
 		) {
-			frm.clear_table("coverages");
+			frm.clear_table("items");
 
 			frappe.call({
-				method: "get_coverages",
+				method: "get_claim_items",
 				doc: frm.doc,
 				freeze: true,
 				freeze_message: __("Fetching Coverages"),
 				callback: function () {
-					frm.refresh_field("coverages");
+					frm.refresh_field("items");
 					frm.trigger("set_totals");
 				},
 			});
@@ -126,7 +126,7 @@ frappe.ui.form.on("Insurance Claim", {
 	},
 
 	update_status: function (frm) {
-		let coverages = frm.get_field("coverages").grid.get_selected_children();
+		let coverages = frm.get_field("items").grid.get_selected_children();
 
 		if (coverages.length <= 0) {
 			frappe.show_alert({
@@ -202,7 +202,7 @@ frappe.ui.form.on("Insurance Claim", {
 		let approved_amount = 0;
 		let rejected_amount = 0;
 
-		$.each(frm.doc.coverages || [], (_i, coverage) => {
+		$.each(frm.doc.items || [], (_i, coverage) => {
 			insurance_claim_amount += flt(coverage.claim_amount);
 			approved_amount += flt(coverage.approved_amount);
 			rejected_amount += flt(coverage.rejected_amount);
@@ -245,8 +245,8 @@ frappe.ui.form.on("Insurance Claim", {
 	},
 });
 
-frappe.ui.form.on("Insurance Claim Coverage", {
-	before_coverages_remove: function (frm) {
+frappe.ui.form.on("Insurance Claim Item", {
+	before_items_remove: function (frm) {
 		if (frm.doc.docstatus != 0) {
 			frappe.throw(
 				__(

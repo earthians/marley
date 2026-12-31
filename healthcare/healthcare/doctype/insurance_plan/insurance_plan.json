@@ -5,7 +5,7 @@
  "autoname": "field:insurance_plan_name",
  "beta": 1,
  "creation": "2020-10-16 09:54:50.763071",
- "description": "Insurance Payor Eligibility Plan",
+ "description": "Insurance Plan",
  "doctype": "DocType",
  "editable_grid": 1,
  "engine": "InnoDB",
@@ -54,24 +54,24 @@
  "links": [
   {
    "group": "Eligibility",
-   "link_doctype": "Item Insurance Eligibility",
+   "link_doctype": "Insurance Plan Benefit",
    "link_fieldname": "insurance_plan"
   },
   {
    "group": "Policy",
-   "link_doctype": "Patient Insurance Policy",
+   "link_doctype": "Insurance Policy",
    "link_fieldname": "insurance_plan"
   },
   {
    "group": "Coverage",
-   "link_doctype": "Patient Insurance Coverage",
+   "link_doctype": "Insurance Coverage Eligibility",
    "link_fieldname": "insurance_plan"
   }
  ],
- "modified": "2025-12-25 09:36:42.209002",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
- "name": "Insurance Payor Eligibility Plan",
+ "name": "Insurance Plan",
  "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [

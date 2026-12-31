@@ -4,17 +4,17 @@
 import frappe
 from frappe.utils import add_to_date, getdate
 
-from healthcare.healthcare.doctype.item_insurance_eligibility.item_insurance_eligibility import (
+from healthcare.healthcare.doctype.insurance_plan_benefit.insurance_plan_benefit import (
 	CoverageOverlapError,
 	get_insurance_eligibility,
 )
 from healthcare.tests.utils import HealthcareTestSuite
 
 
-class TestItemInsuranceEligibility(HealthcareTestSuite):
+class TestInsurancePlanBenefit(HealthcareTestSuite):
 	def test_validate_eligibility_overlap(self):
 		frappe.db.delete("Appointment Type", {"name": "_Test Appointment"})
-		frappe.db.delete("Item Insurance Eligibility")
+		frappe.db.delete("Insurance Plan Benefit")
 
 		medical_department = "_Test Medical Department"
 		args = {
@@ -36,9 +36,9 @@ class TestItemInsuranceEligibility(HealthcareTestSuite):
 		)
 
 		# make insurance eligibility without valid till
-		item_insurance_eligibility = create_insurance_eligibility(**args).insert()
+		plan_benefit = create_insurance_eligibility(**args).insert()
 
-		self.assertTrue(item_insurance_eligibility)
+		self.assertTrue(plan_benefit)
 
 		# make duplicate eligibility
 		with self.assertRaises(CoverageOverlapError):
@@ -46,8 +46,8 @@ class TestItemInsuranceEligibility(HealthcareTestSuite):
 
 		# create eligibility for 1 year period
 		args["valid_till"] = add_to_date(getdate(), years=1)
-		item_insurance_eligibility = create_insurance_eligibility(**args).insert()
-		self.assertTrue(item_insurance_eligibility)
+		plan_benefit = create_insurance_eligibility(**args).insert()
+		self.assertTrue(plan_benefit)
 
 		# create an overlapping eligibility
 		args["valid_till"] = add_to_date(getdate(), months=1)
@@ -55,8 +55,8 @@ class TestItemInsuranceEligibility(HealthcareTestSuite):
 		with self.assertRaises(CoverageOverlapError):
 			create_insurance_eligibility(**args).insert()
 
-	def test_item_insurance_eligibility(self):
-		frappe.db.delete("Item Insurance Eligibility")
+	def test_insurance_plan_benefit(self):
+		frappe.db.delete("Insurance Plan Benefit")
 
 		medical_department = "_Test Medical Department"
 		args = {
@@ -127,17 +127,17 @@ class TestItemInsuranceEligibility(HealthcareTestSuite):
 def create_insurance_eligibility(**args):
 	args = frappe._dict(args)
 
-	item_eligibility = frappe.new_doc("Item Insurance Eligibility")
-	item_eligibility.is_active = 1
-	item_eligibility.eligibility_for = "Service" if args.template_dt else "Item"
-	item_eligibility.insurance_plan = args.insurance_plan
-	item_eligibility.template_dt = args.template_dt
-	item_eligibility.template_dn = args.template_dn
-	item_eligibility.item = args.item
-	item_eligibility.mode_of_approval = args.mode_of_approval
-	item_eligibility.coverage = args.coverage
+	plan_benefit = frappe.new_doc("Insurance Plan Benefit")
+	plan_benefit.is_active = 1
+	plan_benefit.eligibility_for = "Service" if args.template_dt else "Item"
+	plan_benefit.insurance_plan = args.insurance_plan
+	plan_benefit.template_dt = args.template_dt
+	plan_benefit.template_dn = args.template_dn
+	plan_benefit.item = args.item
+	plan_benefit.mode_of_approval = args.mode_of_approval
+	plan_benefit.coverage = args.coverage
 
-	item_eligibility.valid_from = args.valid_from or getdate()
-	item_eligibility.valid_till = args.valid_till or None
+	plan_benefit.valid_from = args.valid_from or getdate()
+	plan_benefit.valid_till = args.valid_till or None
 
-	return item_eligibility
+	return plan_benefit
