@@ -10,10 +10,10 @@ from frappe.utils import flt, get_link_to_form, getdate
 from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 
 from healthcare.healthcare.doctype.insurance_payor.insurance_payor import has_active_contract
-from healthcare.healthcare.doctype.item_insurance_eligibility.item_insurance_eligibility import (
+from healthcare.healthcare.doctype.insurance_plan_benefit.insurance_plan_benefit import (
 	get_insurance_eligibility,
 )
-from healthcare.healthcare.doctype.patient_insurance_policy.patient_insurance_policy import (
+from healthcare.healthcare.doctype.insurance_policy.insurance_policy import (
 	get_insurance_price_lists,
 	is_insurance_policy_valid,
 )
@@ -27,15 +27,15 @@ class NoActiveContractError(frappe.ValidationError):
 	pass
 
 
-class PatientInsuranceCoverage(Document):
+class InsuranceCoverageEligibility(Document):
 	def validate(self):
 		self.validate_insurance_policy()
 		self.set_and_validate_template_details()
 
 		if self.status in ["Draft", "Approved"]:
-			self.set_insurance_coverage()
+			self.set_coverage_eligibility()
 			self.set_insurance_price_list_rate()
-			self.set_insurance_coverage_details()
+			self.set_coverage_eligibility_details()
 			self.set_status()
 
 		self.validate_invoice_details()
@@ -44,7 +44,7 @@ class PatientInsuranceCoverage(Document):
 		# show alert if mode of approval is Manual
 		if self.mode_of_approval == "Manual" and self.status == "Draft" and not self.flags.silent:
 			frappe.msgprint(
-				_("Manual approval required for Insurance Coverage {}").format(self.name),
+				_("Manual approval required for Coverage Eligibility {}").format(self.name),
 				alert=True,
 				indicator="orange",
 			)
@@ -52,7 +52,7 @@ class PatientInsuranceCoverage(Document):
 	def validate_insurance_policy(self):
 		if not self.insurance_policy:
 			frappe.throw(
-				_("Patient Insurance Policy is required to create Insurance Coverage"),
+				_("Insurance Policy is required to create Coverage Eligibility"),
 				title=_("Missing Insurance Policy"),
 			)
 
@@ -60,7 +60,7 @@ class PatientInsuranceCoverage(Document):
 			self.insurance_policy, self.posting_date, self.company
 		):  # also checks for valid contract
 			frappe.throw(
-				_("Patient Insurance Policy {} is not valid as on {}").format(
+				_("Insurance Policy {} is not valid as on {}").format(
 					frappe.bold(self.insurance_policy), self.posting_date
 				),
 				title=_("Invalid Insurance Policy"),
@@ -85,13 +85,15 @@ class PatientInsuranceCoverage(Document):
 	def before_submit(self):
 		if self.status not in ["Approved", "Rejected"]:
 			frappe.throw(
-				_("Only Insurance Coverages in Status <b>Approved</b> or <b>Rejected</b> can be submitted"),
+				_(
+					"Only Coverage Eligibilities in Status <b>Approved</b> or <b>Rejected</b> can be submitted"
+				),
 				title=_("Not Allowed"),
 			)
 
 		if self.status == "Approved" and self.coverage <= 0:
 			frappe.throw(
-				_("Invalid Coverage Percent {}, cannot submit Insurance Coverage as Approved").format(
+				_("Invalid Coverage Percent {}, cannot submit Coverage Eligibility as Approved").format(
 					frappe.bold(self.coverage)
 				),
 				title=_("Not Allowed"),
@@ -100,7 +102,7 @@ class PatientInsuranceCoverage(Document):
 	def on_submit(self):
 		if not self.flags.silent:
 			frappe.msgprint(
-				_("Insurance Coverage {} - {}<br>Discount: {}%, Coverage: {}%").format(
+				_("Coverage Eligibility {} - {}<br>Discount: {}%, Coverage: {}%").format(
 					self.name, frappe.bold(self.status), self.discount, self.coverage
 				),
 				alert=True,
@@ -136,7 +138,7 @@ class PatientInsuranceCoverage(Document):
 		allowed = ["Draft", "Approved", "Rejected"]
 		if self.status not in allowed:
 			frappe.throw(
-				_("You can only cancel Insurance Coverage with Status {}").format(", ".join(allowed)),
+				_("You can only cancel Coverage Eligibility with Status {}").format(", ".join(allowed)),
 				title=_("Not Allowed"),
 			)
 
@@ -160,7 +162,7 @@ class PatientInsuranceCoverage(Document):
 			if not details.get("is_billable"):
 				frappe.throw(
 					_(
-						"Invalid Service Template, Insurance Coverage can only be created for Templates marked <b>Is Billable</b>"
+						"Invalid Service Template, Coverage Eligibility can only be created for Templates marked <b>Is Billable</b>"
 					),
 					title=_("Not Allowed"),
 				)
@@ -172,14 +174,14 @@ class PatientInsuranceCoverage(Document):
 			# item code is mandatory for all coverages
 			if not self.item_code:
 				frappe.throw(
-					_("Invalid Service Template, Item is required to create Insurance Coverage"),
+					_("Invalid Service Template, Item is required to create Coverage Eligibility"),
 					title=_("Missing Mandatory Fields"),
 				)
 
-	def set_insurance_coverage(self):
+	def set_coverage_eligibility(self):
 		"""
 		Set Insurance coverage for the Item and set coverage details
-		Retruns True if if Insurance Coverage present for template / item_code else show alert and return False
+		Retruns True if if Coverage Eligibility present for template / item_code else show alert and return False
 		"""
 		eligibility = get_insurance_eligibility(
 			item_code=self.item_code,
@@ -200,7 +202,7 @@ class PatientInsuranceCoverage(Document):
 				# NOTE: no exception if mode_of_approval is Manual as user will manually approve
 				raise CoverageNotFoundError
 		else:
-			self.item_eligibility = eligibility.get("name")
+			self.plan_benefit = eligibility.get("name")
 			self.insurance_plan = eligibility.get("insurance_plan")
 			self.mode_of_approval = eligibility.get("mode_of_approval")
 			self.coverage = eligibility.get("coverage")
@@ -246,9 +248,9 @@ class PatientInsuranceCoverage(Document):
 				indicator="error",
 			)
 
-	def set_insurance_coverage_details(self):
+	def set_coverage_eligibility_details(self):
 		"""
-		Set coverage details (coverage amount, patient payable) based on Insurance Coverage and Item Price
+		Set coverage details (coverage amount, patient payable) based on Coverage Eligibility and Item Price
 		Retruns True if coverage amount calculated else show alert and return False
 		"""
 		if self.discount and self.discount > 0:
@@ -268,27 +270,27 @@ class PatientInsuranceCoverage(Document):
 		if self.coverage_amount <= 0:
 			frappe.msgprint(
 				_(
-					"Error calculating Coverage for Insurance Coverage {}. Please verify Coverage for Item and then try saving Insurance Coverage again"
+					"Error calculating Coverage for Coverage Eligibility {}. Please verify Coverage for Item and then try saving Coverage Eligibility again"
 				).format(self.name),
 				alert=True,
 				indicator="error",
 			)
 
 
-def make_insurance_coverage(
+def make_coverage_eligibility(
 	patient, policy, company, template_dt=None, template_dn=None, item_code=None, qty=1, rate=0
 ):
 	"""
-	Inserts a new Insurance Coverage for the service
+	Inserts a new Coverage Eligibility for the service
 	If coverage status is Approved, Submits the coverage
-	Returns dict with coverage name and status if Insurance Coverage inserted
+	Returns dict with coverage name and status if Coverage Eligibility inserted
 	"""
 	if not (template_dt and template_dn) and not item_code:
 		return None
 
 	# check if a valid contract exists for company with insurance payor
 	policy_details = frappe.db.get_value(
-		"Patient Insurance Policy",
+		"Insurance Policy",
 		policy,
 		["policy_expiry_date", "insurance_plan", "insurance_payor"],
 		as_dict=True,
@@ -302,7 +304,7 @@ def make_insurance_coverage(
 			exc=NoActiveContractError,
 		)
 
-	coverage = frappe.new_doc("Patient Insurance Coverage")
+	coverage = frappe.new_doc("Insurance Coverage Eligibility")
 	coverage.status = "Draft"
 	coverage.mode_of_approval = "Automatic"  # setting to Manual will create coverage in draft mode
 	coverage.patient = patient
@@ -326,7 +328,7 @@ def make_insurance_coverage(
 	try:
 		coverage.insert(ignore_permissions=True)
 	except CoverageNotFoundError:
-		# user alerted via set_insurance_coverage
+		# user alerted via set_coverage_eligibility
 		return None
 
 	if coverage.status == "Approved" and coverage.mode_of_approval == "Automatic":
@@ -357,13 +359,13 @@ def get_item_price_list_rate(item_code, price_list, qty, company):
 def create_insurance_eligibility(doc: str | dict):
 	doc = frappe.parse_json(doc)
 
-	item_eligibility = frappe.new_doc("Item Insurance Eligibility")
-	item_eligibility.eligibility_for = "Service" if doc.template_dt else "Item"
-	item_eligibility.insurance_plan = doc.insurance_plan
-	item_eligibility.template_dt = doc.template_dt
-	item_eligibility.template_dn = doc.template_dn
-	item_eligibility.item = doc.item_code
+	plan_benefit = frappe.new_doc("Insurance Plan Benefit")
+	plan_benefit.eligibility_for = "Service" if doc.template_dt else "Item"
+	plan_benefit.insurance_plan = doc.insurance_plan
+	plan_benefit.template_dt = doc.template_dt
+	plan_benefit.template_dn = doc.template_dn
+	plan_benefit.item = doc.item_code
 
-	item_eligibility.start_date = doc.posting_date or getdate()
+	plan_benefit.start_date = doc.posting_date or getdate()
 
-	return item_eligibility
+	return plan_benefit

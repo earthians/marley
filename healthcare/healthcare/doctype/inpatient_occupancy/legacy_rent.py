@@ -143,7 +143,7 @@ def get_billable_stays(inpatient_record):
 			"check_out",
 			"billed_qty",
 			"invoiced",
-			"insurance_coverage",
+			"coverage_eligibility",
 		],
 		order_by="check_in asc",
 	)

@@ -28,7 +28,7 @@
   "referring_practitioner",
   "insurance_section",
   "insurance_policy",
-  "insurance_coverage",
+  "coverage_eligibility",
   "column_break_23",
   "insurance_payor",
   "approval_status",
@@ -539,17 +539,17 @@
    "fieldname": "insurance_policy",
    "fieldtype": "Link",
    "label": "Insurance Policy",
-   "options": "Patient Insurance Policy"
+   "options": "Insurance Policy"
   },
   {
-   "fieldname": "insurance_coverage",
+   "fieldname": "coverage_eligibility",
    "fieldtype": "Link",
-   "label": "Insurance Coverage",
-   "options": "Patient Insurance Coverage",
+   "label": "Coverage Eligibility",
+   "options": "Insurance Coverage Eligibility",
    "read_only": 1
   },
   {
-   "fetch_from": "insurance_coverage.approval_status",
+   "fetch_from": "coverage_eligibility.approval_status",
    "fetch_if_empty": 1,
    "fieldname": "approval_status",
    "fieldtype": "Select",
@@ -673,7 +673,7 @@
    "link_fieldname": "inpatient_record"
   }
  ],
- "modified": "2026-12-09 14:30:00.000000",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Inpatient Record",

@@ -7,8 +7,8 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
-  "insurance_coverage",
-  "insurance_coverage_posting_date",
+  "coverage_eligibility",
+  "coverage_eligibility_posting_date",
   "mode_of_approval",
   "policy_number",
   "policy_expiry_date",
@@ -30,7 +30,7 @@
   "claim_amount",
   "invoice_discount",
   "invoice_discount_amount",
-  "patient_insurance_coverage_details_section",
+  "coverage_eligibility_details_section",
   "coverage",
   "coverage_amount",
   "column_break_26",
@@ -54,12 +54,12 @@
  "fields": [
   {
    "columns": 3,
-   "fieldname": "insurance_coverage",
+   "fieldname": "coverage_eligibility",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Insurance Coverage",
+   "label": "Coverage Eligibility",
    "no_copy": 1,
-   "options": "Patient Insurance Coverage",
+   "options": "Insurance Coverage Eligibility",
    "read_only": 1,
    "reqd": 1,
    "search_index": 1
@@ -172,9 +172,9 @@
    "read_only_depends_on": "eval:doc.code_value"
   },
   {
-   "fieldname": "insurance_coverage_posting_date",
+   "fieldname": "coverage_eligibility_posting_date",
    "fieldtype": "Date",
-   "label": "Insurance Coverage Posting Date",
+   "label": "Coverage Eligibility Posting Date",
    "no_copy": 1,
    "read_only": 1,
    "reqd": 1
@@ -296,7 +296,7 @@
    "fieldname": "insurance_plan",
    "fieldtype": "Link",
    "label": "Insurance Plan",
-   "options": "Insurance Payor Eligibility Plan",
+   "options": "Insurance Plan",
    "read_only": 1
   },
   {
@@ -342,9 +342,9 @@
    "read_only": 1
   },
   {
-   "fieldname": "patient_insurance_coverage_details_section",
+   "fieldname": "coverage_eligibility_details_section",
    "fieldtype": "Section Break",
-   "label": "Patient Insurance Coverage Details"
+   "label": "Coverage Eligibility Details"
   },
   {
    "fieldname": "column_break_26",
@@ -362,10 +362,10 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2025-12-25 09:36:41.469543",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
- "name": "Insurance Claim Coverage",
+ "name": "Insurance Claim Item",
  "owner": "Administrator",
  "permissions": [],
  "quick_entry": 1,

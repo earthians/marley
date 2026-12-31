@@ -6,9 +6,9 @@ from frappe.utils import add_years, nowdate, today
 
 from healthcare.healthcare.utils import get_appointments_to_invoice
 from healthcare.tests.factories.billing import (
+	create_insurance_plan,
+	create_insurance_plan_benefit,
 	create_insured_appointment,
-	create_item_insurance_eligibility,
-	create_payor_insurance_eligibility_plan,
 	get_new_insurance_policy,
 	get_new_payor_contract_doc,
 	invoice_insured_appointments,
@@ -16,28 +16,28 @@ from healthcare.tests.factories.billing import (
 from healthcare.tests.utils import HealthcareTestSuite
 
 
-class TestPatientInsuranceCoverage(HealthcareTestSuite):
+class TestInsuranceCoverageEligibility(HealthcareTestSuite):
 	def setUp(self):
 		super().setUp()
 		self.patient = "_Test Patient"
 		self.practitioner = "_Test Healthcare Practitioner 2"
 		self.payor = "_Test Insurance Payor"
 
-	def test_insurance_coverage(self):
+	def test_coverage_eligibility(self):
 		frappe.db.delete("Patient Appointment", {"appointment_type": "_Test Appointment"})
 		frappe.db.delete("Insurance Payor Contract", {"insurance_payor": "_Test Insurance Payor"})
 		frappe.db.set_single_value("Healthcare Settings", "enable_free_follow_ups", 0)
 		frappe.db.set_single_value("Healthcare Settings", "show_payment_popup", 0)
 
-		eligibility_plan = create_payor_insurance_eligibility_plan()
+		insurance_plan = create_insurance_plan()
 		contract = get_new_payor_contract_doc(today(), add_years(today(), 1))
 		contract.submit()
 
-		insurance_policy = get_new_insurance_policy(self.patient, eligibility_plan)
+		insurance_policy = get_new_insurance_policy(self.patient, insurance_plan)
 		insurance_policy.submit()
 
 		appointment_type = "_Test Appointment Type"
-		create_item_insurance_eligibility("Service", "Appointment Type", appointment_type, eligibility_plan)
+		create_insurance_plan_benefit("Service", "Appointment Type", appointment_type, insurance_plan)
 
 		# Book Appointment and Invoice
 		# invoice total 400 (after 20% discount) coverage 80%

@@ -80,6 +80,12 @@ jinja = {
 before_install = "healthcare.install.before_install"
 after_install = "healthcare.setup.setup_healthcare"
 
+# a skipped rename leaves the insurance data in the old tables and columns
+never_skip_patches = [
+	"healthcare.patches.v16_0.rename_insurance_doctypes",
+	"healthcare.patches.v16_0.rename_insurance_fields",
+]
+
 # Uninstallation
 # ------------
 

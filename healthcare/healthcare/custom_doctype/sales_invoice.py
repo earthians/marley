@@ -13,7 +13,7 @@ from healthcare.healthcare.api.patient_portal import can_print_for_patient
 class SalesInvoiceMixin:
 	def validate(self):
 		super().validate()
-		self.calculate_patient_insurance_coverage()
+		self.calculate_insurance_coverage()
 
 	def has_website_permission(self, ptype: str, user: str, verbose: bool = False) -> bool:
 		# A method, not a hook: ERPNext has a hook for customers, and every hook must allow it.
@@ -72,11 +72,11 @@ class SalesInvoiceMixin:
 			if checked_item.get("discount_percentage"):
 				item_line.discount_percentage = checked_item.get("discount_percentage", 0)
 
-			if checked_item.get("insurance_coverage"):
-				item_line.insurance_coverage = checked_item.get("insurance_coverage")
+			if checked_item.get("coverage_eligibility"):
+				item_line.coverage_eligibility = checked_item.get("coverage_eligibility")
 
-			if checked_item.get("patient_insurance_policy"):
-				item_line.patient_insurance_policy = checked_item.get("patient_insurance_policy")
+			if checked_item.get("policy_number"):
+				item_line.policy_number = checked_item.get("policy_number")
 
 			if checked_item.get("coverage_percentage"):
 				item_line.coverage_percentage = checked_item.get("coverage_percentage", 0)
@@ -96,20 +96,20 @@ class SalesInvoiceMixin:
 
 			item_line.amount = flt(item_line.rate) * flt(item_line.qty)
 
-			if item_line.get("insurance_coverage"):
+			if item_line.get("coverage_eligibility"):
 				item_line.insurance_coverage_amount = (
 					flt(item_line.amount) * 0.01 * flt(item_line.get("coverage_percentage", 0))
 				)
 
 		super().calculate_taxes_and_totals()
 		super().set_missing_values(for_validate=True)
-		self.calculate_patient_insurance_coverage()
+		self.calculate_insurance_coverage()
 
-	def calculate_patient_insurance_coverage(self):
+	def calculate_insurance_coverage(self):
 		total_coverage_amount = 0.0
 
 		for item in self.items:
-			if item.amount and item.get("insurance_coverage"):
+			if item.amount and item.get("coverage_eligibility"):
 				item.insurance_coverage_amount = item.amount * 0.01 * flt(item.coverage_percentage)
 
 			if item.insurance_coverage_amount and flt(item.insurance_coverage_amount) > 0:

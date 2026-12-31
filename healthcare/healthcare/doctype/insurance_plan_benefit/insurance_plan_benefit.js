@@ -1,7 +1,7 @@
 // Copyright (c) 2020, Frappe Technologies Pvt. Ltd. and contributors
 // For license information, please see license.txt
 
-frappe.ui.form.on("Item Insurance Eligibility", {
+frappe.ui.form.on("Insurance Plan Benefit", {
 	refresh: function (frm) {
 		frm.set_query("healthcare_insurance_plan", function () {
 			return {

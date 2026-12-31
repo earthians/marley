@@ -11,12 +11,12 @@ from frappe.model.document import Document
 from frappe.model.naming import make_autoname
 from frappe.utils import flt, get_datetime, now_datetime, time_diff_in_hours, today
 
+from healthcare.healthcare.doctype.insurance_coverage_eligibility.insurance_coverage_eligibility import (
+	make_coverage_eligibility as generate_coverage_eligibility,
+)
 from healthcare.healthcare.doctype.observation.observation import (
 	new_observation,
 	record_observation_result,
-)
-from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
-	make_insurance_coverage as generate_insurance_coverage,
 )
 
 
@@ -300,12 +300,12 @@ class EmergencyRecord(Document):
 		return flt(time_diff_in_hours(check_out, get_datetime(occupancy.check_in)), 2)
 
 	@frappe.whitelist()
-	def create_insurance_coverage(self) -> None:
+	def create_coverage_eligibility(self) -> None:
 		if not self.insurance_policy:
 			frappe.throw(_("Please set an Insurance Policy to create coverage"))
 
 		for occupancy in self.occupancies:
-			if occupancy.insurance_coverage:
+			if occupancy.coverage_eligibility:
 				continue
 			unit_type = get_billable_service_unit_type(occupancy.service_unit)
 			if not unit_type:
@@ -313,7 +313,7 @@ class EmergencyRecord(Document):
 			qty = occupancy_qty(
 				self.occupancy_hours(occupancy), unit_type.no_of_hours, unit_type.minimum_billable_qty
 			)
-			coverage = generate_insurance_coverage(
+			coverage = generate_coverage_eligibility(
 				patient=self.patient,
 				policy=self.insurance_policy,
 				company=self.company,
@@ -323,7 +323,7 @@ class EmergencyRecord(Document):
 				qty=qty,
 			)
 			if coverage and coverage.get("coverage"):
-				occupancy.db_set("insurance_coverage", coverage.get("coverage"))
+				occupancy.db_set("coverage_eligibility", coverage.get("coverage"))
 				occupancy.db_set("coverage_status", coverage.get("coverage_status"))
 
 

@@ -137,9 +137,12 @@ frappe.ui.form.on("Inpatient Record", {
 				add_generate_billables_button(frm);
 				healthcare.inpatient.BedStockSettlement.attach(frm);
 				if (frm.doc.insurance_policy) {
-					frm.add_custom_button(__("Create Insurance Coverage"), function () {
-						create_insurance_coverage(frm);
-					});
+					frm.add_custom_button(
+						__("Create Coverage Eligibility"),
+						function () {
+							create_coverage_eligibility(frm);
+						},
+					);
 				}
 			}
 
@@ -877,11 +880,11 @@ var generate_billables = function (frm) {
 	});
 };
 
-let create_insurance_coverage = function (frm) {
+let create_coverage_eligibility = function (frm) {
 	frappe.call({
 		doc: frm.doc,
-		method: "create_insurance_coverage",
+		method: "create_coverage_eligibility",
 		freeze: true,
-		freeze_message: __("Creating Insurance Coverage"),
+		freeze_message: __("Creating Coverage Eligibility"),
 	});
 };
