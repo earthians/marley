@@ -622,11 +622,7 @@
   }
  ],
  "max_attachments": 50,
-<<<<<<< HEAD
- "modified": "2026-06-18 13:50:07.543590",
-=======
  "modified": "2026-12-31 18:00:00.000000",
->>>>>>> d8fee13 (refactor(insurance): rename doctypes and fields to fit FHIR)
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Patient",
