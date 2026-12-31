@@ -1375,7 +1375,7 @@ def setup_code_system_for_version():
 			"doctype": "Code System",
 			"is_fhir_defined": 0,
 			"uri": "http://hl7.org/fhir/ValueSet/version-algorithm",
-			"code_system": _("FHIRVersion"),
+			"code_system": "FHIRVersion",
 			"description": _(
 				"""Indicates the mechanism used to compare versions to determine which is more current."""
 			),
@@ -1386,7 +1386,7 @@ def setup_code_system_for_version():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("FHIRVersion"),
+			"code_system": "FHIRVersion",
 			"code_value": "5.0.0",
 			"display": _("5.0.0"),
 		},
@@ -1432,7 +1432,7 @@ def setup_non_fhir_code_systems():
 			"doctype": "Code System",
 			"is_fhir_defined": 0,
 			"uri": "http://loinc.org",
-			"code_system": _("LOINC"),
+			"code_system": "LOINC",
 			"description": _("Using LOINC with HL7 Standards. https://terminology.hl7.org/LOINC.html"),
 			"oid": "2.16.840.1.113883.6.1",
 			"experimental": 0,
@@ -1493,7 +1493,7 @@ def setup_fhir_code_systems():
 			"doctype": "Code System",
 			"is_fhir_defined": 1,
 			"uri": "http://hl7.org/fhir/FHIR-version",
-			"code_system": _("FHIRVersion"),
+			"code_system": "FHIRVersion",
 			"description": _("All published FHIR Versions."),
 			"oid": "2.16.840.1.113883.4.642.4.1310",
 			"experimental": 0,
@@ -1760,7 +1760,7 @@ def get_service_request_code_systems():
 			"doctype": "Code System",
 			"is_fhir_defined": 0,
 			"uri": "http://hl7.org/fhir/request-status",
-			"code_system": _("Request Status"),
+			"code_system": "Request Status",
 			"description": _("Request Status Codes."),
 			"oid": "2.16.840.1.113883.4.642.4.112",
 			"experimental": 1,
@@ -1776,7 +1776,7 @@ def get_medication_request_code_systems():
 			"doctype": "Code System",
 			"is_fhir_defined": 0,
 			"uri": "http://hl7.org/fhir/CodeSystem/medicationrequest-status",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"description": _("Medication Request Status Codes."),
 			"oid": "2.16.840.1.113883.4.642.4.1377",
 			"experimental": 1,
@@ -1790,7 +1790,7 @@ def get_service_request_codes():
 	return [
 		{
 			"doctype": "Code Value",
-			"code_system": _("Request Status"),
+			"code_system": "Request Status",
 			"code_value": "draft",
 			"display": _("Draft"),
 			"definition": _("The request has been created but is not yet complete or ready for action."),
@@ -1798,7 +1798,7 @@ def get_service_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Request Status"),
+			"code_system": "Request Status",
 			"code_value": "active",
 			"display": _("Active"),
 			"definition": _("The request is in force and ready to be acted upon."),
@@ -1806,7 +1806,7 @@ def get_service_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Request Status"),
+			"code_system": "Request Status",
 			"code_value": "on-hold",
 			"display": _("On Hold"),
 			"definition": _(
@@ -1816,7 +1816,7 @@ def get_service_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Request Status"),
+			"code_system": "Request Status",
 			"code_value": "revoked",
 			"display": _("Revoked"),
 			"definition": _(
@@ -1826,7 +1826,7 @@ def get_service_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Request Status"),
+			"code_system": "Request Status",
 			"code_value": "completed",
 			"display": _("Completed"),
 			"definition": _(
@@ -1836,7 +1836,7 @@ def get_service_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Request Status"),
+			"code_system": "Request Status",
 			"code_value": "entered-in-error",
 			"display": _("Entered in Error"),
 			"definition": _(
@@ -1846,7 +1846,7 @@ def get_service_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Request Status"),
+			"code_system": "Request Status",
 			"code_value": "unknown",
 			"display": _("Unknown"),
 			"definition": _(
@@ -1861,7 +1861,7 @@ def get_medication_request_codes():
 	return [
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "active",
 			"display": _("Active"),
 			"definition": _(
@@ -1871,7 +1871,7 @@ def get_medication_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "on-hold",
 			"display": _("On Hold"),
 			"definition": _(
@@ -1881,7 +1881,7 @@ def get_medication_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "ended",
 			"display": _("Ended"),
 			"definition": _(
@@ -1891,7 +1891,7 @@ def get_medication_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "stopped",
 			"display": _("Stopped"),
 			"definition": _(
@@ -1901,7 +1901,7 @@ def get_medication_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "completed",
 			"display": _("Completed"),
 			"definition": _("All actions that are implied by the request have occurred."),
@@ -1909,7 +1909,7 @@ def get_medication_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "cancelled",
 			"display": _("Cancelled"),
 			"definition": _("The request has been withdrawn before any administrations have occurred"),
@@ -1917,7 +1917,7 @@ def get_medication_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "entered-in-error",
 			"display": _("Entered in Error"),
 			"definition": _(
@@ -1927,7 +1927,7 @@ def get_medication_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "draft",
 			"display": _("Draft"),
 			"definition": _(
@@ -1937,7 +1937,7 @@ def get_medication_request_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Medication Request Status"),
+			"code_system": "Medication Request Status",
 			"code_value": "unknown",
 			"display": _("Unknown"),
 			"definition": _(
@@ -1961,7 +1961,7 @@ def get_observation_reference_type_code_systems():
 			"doctype": "Code System",
 			"is_fhir_defined": 1,
 			"uri": "http://terminology.hl7.org/CodeSystem/referencerange-meaning",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"description": _("Meaning of a reference range, used by Observation Reference Range."),
 			"experimental": 0,
 			"immutable": 0,
@@ -1974,7 +1974,7 @@ def get_observation_reference_type_codes():
 	return [
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "type",
 			"display": _("Type"),
 			"definition": _("General types of reference range."),
@@ -1982,7 +1982,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "normal",
 			"display": _("Normal Range"),
 			"definition": _(
@@ -1995,7 +1995,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "recommended",
 			"display": _("Recommended Range"),
 			"definition": _("The range that is recommended by a relevant professional body."),
@@ -2003,7 +2003,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "treatment",
 			"display": _("Treatment Range"),
 			"definition": _("The range at which treatment would/should be considered."),
@@ -2011,7 +2011,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "therapeutic",
 			"display": _("Therapeutic Desired Level"),
 			"definition": _("The optimal range for best therapeutic outcomes."),
@@ -2019,7 +2019,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "pre",
 			"display": _("Pre Therapeutic Desired Level"),
 			"definition": _(
@@ -2030,7 +2030,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "post",
 			"display": _("Post Therapeutic Desired Level"),
 			"definition": _(
@@ -2041,7 +2041,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "endocrine",
 			"display": _("Endocrine"),
 			"definition": _("Endocrine related states that change the expected value."),
@@ -2049,7 +2049,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "pre-puberty",
 			"display": _("Pre-Puberty"),
 			"definition": _("An expected range in an individual prior to puberty."),
@@ -2057,7 +2057,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "follicular",
 			"display": _("Follicular Stage"),
 			"definition": _("An expected range in an individual during the follicular stage of the cycle."),
@@ -2065,7 +2065,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "midcycle",
 			"display": _("MidCycle"),
 			"definition": _("An expected range in an individual during the midcycle stage of the cycle."),
@@ -2073,7 +2073,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "luteal",
 			"display": _("Luteal"),
 			"definition": _("An expected range in an individual during the luteal stage of the cycle."),
@@ -2081,7 +2081,7 @@ def get_observation_reference_type_codes():
 		},
 		{
 			"doctype": "Code Value",
-			"code_system": _("Reference Type"),
+			"code_system": "Reference Type",
 			"code_value": "postmenopausal",
 			"display": _("Post-Menopause"),
 			"definition": _("An expected range in an individual post-menopause."),
