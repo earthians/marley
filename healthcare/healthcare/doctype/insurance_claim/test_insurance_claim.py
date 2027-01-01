@@ -4,7 +4,7 @@
 import copy
 
 import frappe
-from frappe.utils import add_years, nowdate, today
+from frappe.utils import add_days, add_years, nowdate, today
 
 from healthcare.healthcare.doctype.insurance_claim.insurance_claim import create_payment_entry
 from healthcare.healthcare.utils import get_appointments_to_invoice
@@ -128,6 +128,67 @@ class TestInsuranceClaim(HealthcareTestSuite):
 		self.assertEqual(claim_dict.approved_amount, 192)
 		self.assertEqual(claim_dict.outstanding_amount, 0)
 		self.assertEqual(claim_dict.paid_amount, 192)
+
+	def test_a_claim_with_a_rejected_and_a_still_open_coverage_is_not_completed(self):
+		"""A claim must not be marked Completed while a coverage is still open (Submitted).
+		A Submitted coverage zeroes its own approved/rejected/paid and contributes nothing to
+		the totals, so with one Rejected coverage and one still-Submitted coverage the claim has
+		approved_amount = 0 and paid_amount = 0: the amount test (outstanding == 0 and
+		paid == approved) holds trivially and would complete the claim with a service still open
+		and nothing paid. The claim must stay Submitted."""
+		frappe.db.delete("Appointment Type", {"name": "_Test Appointment"})
+		frappe.db.delete("Patient Appointment", {"appointment_type": "_Test Appointment"})
+		frappe.db.delete("Insurance Payor Contract", {"insurance_payor": "_Test Insurance Payor"})
+
+		eligibility_plan = create_payor_insurance_eligibility_plan()
+		contract = get_new_payor_contract_doc(today(), add_years(today(), 1))
+		contract.submit()
+
+		insurance_policy = get_new_insurance_policy(self.patient, eligibility_plan)
+		insurance_policy.submit()
+
+		appointment_type = "_Test Appointment Type"
+		create_item_insurance_eligibility("Service", "Appointment Type", appointment_type, eligibility_plan)
+
+		# two insured appointments -> a claim with two coverages
+		for day_offset in (0, 1):
+			appointment = create_insured_appointment(
+				self.patient,
+				self.practitioner,
+				add_days(nowdate(), day_offset),
+				appointment_type,
+				insurance_policy.name,
+			)
+			appointments_to_invoice = get_appointments_to_invoice(
+				frappe.get_doc("Patient", self.patient), "_Test Company"
+			)
+			invoice_insured_appointments(appointment, appointments_to_invoice)
+
+		claim = frappe.new_doc("Insurance Claim")
+		claim.insurance_payor = "_Test Insurance Payor"
+		claim.mode_of_payment = "Cash"
+		claim.company = "_Test Company"
+		claim.due_date = today()
+		claim.patient = self.patient
+		claim.insurance_policy = insurance_policy.name
+		claim.valid_till = add_years(today(), 1)
+		claim.get_coverages()
+		claim.save()
+		claim.submit()
+		claim.reload()
+		self.assertEqual(len(claim.coverages), 2)
+
+		# reject one coverage, leave the other open (Submitted)
+		claim.coverages[0].status = "Rejected"
+		claim.coverages[0].payment_error_reason = "not covered"
+		claim.coverages[1].status = "Submitted"
+		claim.save()
+		claim.reload()
+		self.assertEqual(
+			claim.status,
+			"Submitted",
+			"a claim with a still-open coverage must not be marked Completed",
+		)
 
 
 def create_insurance_claim(patient, insurance_policy):
