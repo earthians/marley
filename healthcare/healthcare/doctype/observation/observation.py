@@ -303,6 +303,15 @@ def get_report_observations(docname: str, ignore_permissions: bool = False) -> t
 	return aggregate_and_return_observation_data(observations, ignore_permissions)
 
 
+def get_root_observation(observation):
+	seen = set()
+	while observation not in seen:
+		seen.add(observation)
+		observation = frappe.db.get_value("Observation", observation, "parent_observation") or observation
+
+	return observation
+
+
 def get_root_observations(docname, ignore_permissions=False):
 	"""Observations of a Diagnostic Report that are not components of another Observation"""
 	reference = frappe.get_value(
@@ -403,6 +412,8 @@ def return_child_observation_data_as_dict(child_observations, obs, obs_length=0,
 				grand_children, child, obs_length, ignore_permissions
 			)
 			obs_list.append(grand_dict)
+			if grand_dict.get("has_result"):
+				has_result = True
 			if not grand_dict.get("obs_approved", False):
 				all_children_approved = False
 		else:
@@ -1443,12 +1454,22 @@ def eval_condition_and_formula(d, data):
 		frappe.throw(message, title=_("Error in formula"))
 
 
+def flatten_component_rows(obs_dict):
+	rows = []
+	for row in obs_dict.get(obs_dict.get("observation")) or []:
+		if row.get("has_component"):
+			rows.extend(flatten_component_rows(row))
+		else:
+			rows.append(row)
+	return rows
+
+
 def get_observations_for_medical_record(observation, parent_observation=None):
 	if not observation:
 		return
 
 	if parent_observation:
-		obs_doc = frappe.get_doc("Observation", parent_observation)
+		obs_doc = frappe.get_doc("Observation", get_root_observation(parent_observation))
 	else:
 		obs_doc = frappe.get_doc("Observation", observation)
 
@@ -1468,6 +1489,7 @@ def get_observations_for_medical_record(observation, parent_observation=None):
 	else:
 		child_observations = get_child_observations(obs_doc)
 		obs_dict, _obs_length = return_child_observation_data_as_dict(child_observations, obs_doc)
+		obs_dict[obs_dict["observation"]] = flatten_component_rows(obs_dict)
 
 		if len(obs_dict) > 0:
 			out_data.append(obs_dict)

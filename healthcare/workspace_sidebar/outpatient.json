@@ -155,7 +155,7 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Patient History",
-   "link_to": "patient_history",
+   "link_to": "patient-history",
    "link_type": "Page",
    "modified": "2025-11-23 19:41:35.309766",
    "modified_by": "Administrator",

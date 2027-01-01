@@ -1,0 +1,136 @@
+#page-patient-history .ph-print-meta {
+	display: none;
+}
+
+#page-patient-history .ph-print-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	order: -1;
+}
+
+#page-patient-history .ph-print-icon {
+	display: inline-flex;
+}
+
+#page-patient-history .ph-print-button-inline {
+	display: flex;
+	margin: 0 0 12px auto;
+}
+
+@media print {
+	@page {
+		margin: 12mm;
+	}
+
+	body.ph-printing {
+		margin: 0 !important;
+		padding: 0 !important;
+		background: #fff !important;
+	}
+
+	body.ph-printing > :not(.ph-print-path),
+	body.ph-printing .ph-print-path > :not(.ph-print-path):not(#patient-history-vue) {
+		display: none !important;
+	}
+
+	body.ph-printing .ph-print-path {
+		display: block !important;
+		position: static !important;
+		width: auto !important;
+		max-width: none !important;
+		min-height: 0 !important;
+		height: auto !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		border: 0 !important;
+		box-shadow: none !important;
+		background: none !important;
+		overflow: visible !important;
+		transform: none !important;
+	}
+
+	#page-patient-history #patient-history-vue {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+
+	#page-patient-history .ph-page {
+		max-width: none;
+		overflow: visible;
+	}
+
+	#page-patient-history .ph-print-button,
+	#page-patient-history .ph-breadcrumb,
+	#page-patient-history .ph-insights-group,
+	#page-patient-history .ph-filters,
+	#page-patient-history .ph-active-filters,
+	#page-patient-history .ph-pagination,
+	#page-patient-history .ph-record-actions,
+	#page-patient-history .ph-collapse-patient,
+	#page-patient-history .ph-expanded-actions,
+	#page-patient-history .ph-feed-skeleton,
+	#page-patient-history .ph-empty-feed button {
+		display: none !important;
+	}
+
+	#page-patient-history .ph-card,
+	#page-patient-history .ph-record-card {
+		box-shadow: none !important;
+	}
+
+	#page-patient-history .ph-record-id {
+		pointer-events: none;
+	}
+
+	#page-patient-history .ph-print-meta {
+		display: flex !important;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 0;
+		margin: 0 0 12px;
+		padding: 6px 0;
+		border-bottom: 1px solid #e2e6e9;
+		font-size: 11px;
+		line-height: 1.4;
+	}
+
+	#page-patient-history .ph-print-meta > div {
+		display: flex;
+		align-items: baseline;
+		gap: 4px;
+	}
+
+	#page-patient-history .ph-print-meta > div + div::before {
+		content: "·";
+		margin: 0 8px;
+		color: #6c757d;
+	}
+
+	#page-patient-history .ph-print-meta dt {
+		margin: 0;
+		color: #6c757d;
+		font-weight: 500;
+	}
+
+	#page-patient-history .ph-print-meta dt::after {
+		content: ":";
+	}
+
+	#page-patient-history .ph-print-meta dd {
+		margin: 0;
+		color: #1f272e;
+	}
+
+	#page-patient-history .ph-patient-card,
+	#page-patient-history .ph-date-marker,
+	#page-patient-history .ph-record-header,
+	#page-patient-history
+		.ph-record:not(:has(.ph-record-details, .ph-observation-details)) {
+		break-inside: avoid;
+	}
+
+	#page-patient-history .ph-date-marker {
+		break-after: avoid;
+	}
+}

@@ -97,7 +97,7 @@ frappe.ui.form.on("Patient Appointment", {
 				__("Patient History"),
 				function () {
 					frappe.route_options = { patient: frm.doc.patient };
-					frappe.set_route("patient_history");
+					frappe.set_route("patient-history");
 				},
 				__("View"),
 			);
