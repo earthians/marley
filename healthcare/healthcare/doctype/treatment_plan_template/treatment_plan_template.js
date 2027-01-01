@@ -92,7 +92,7 @@ frappe.ui.form.on("Drug Prescription", {
 								updated_row.medication === selected_medication &&
 								updated_row.drug_code === target_item
 							) {
-								if (!updated_row.drug_name && target_name) {
+								if (updated_row.drug_name !== target_name) {
 									frappe.model
 										.set_value(cdt, cdn, "drug_name", target_name)
 										.then(refresh_drug_name);
