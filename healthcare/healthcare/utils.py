@@ -145,10 +145,10 @@ def get_appointments_to_invoice(patient, company):
 
 			# insurance
 			coverage_details = None
-			if appointment.insurance_coverage:
+			if appointment.coverage_eligibility:
 				coverage_details = frappe.get_cached_value(
-					"Patient Insurance Coverage",
-					appointment.insurance_coverage,
+					"Insurance Coverage Eligibility",
+					appointment.coverage_eligibility,
 					[
 						"status",
 						"coverage",
@@ -175,8 +175,8 @@ def get_appointments_to_invoice(patient, company):
 						"reference_type": "Patient Appointment",
 						"reference_name": appointment.name,
 						"income_account": income_account,  # TODO: can be None?
-						"insurance_coverage": appointment.insurance_coverage,
-						"patient_insurance_policy": coverage_details.policy_number,
+						"coverage_eligibility": appointment.coverage_eligibility,
+						"policy_number": coverage_details.policy_number,
 						"insurance_payor": coverage_details.insurance_payor,
 						"service": coverage_details.item_code,
 						"rate": coverage_details.price_list_rate,
@@ -243,10 +243,10 @@ def get_encounters_to_invoice(patient, company):
 					income_account = get_income_account(encounter.practitioner, encounter.company)
 				# insurance
 				coverage_details = None
-				if encounter.insurance_coverage:
+				if encounter.coverage_eligibility:
 					coverage_details = frappe.get_cached_value(
-						"Patient Insurance Coverage",
-						encounter.insurance_coverage,
+						"Insurance Coverage Eligibility",
+						encounter.coverage_eligibility,
 						[
 							"status",
 							"coverage",
@@ -273,8 +273,8 @@ def get_encounters_to_invoice(patient, company):
 							"reference_type": "Patient Encounter",
 							"reference_name": encounter.name,
 							"income_account": income_account,
-							"insurance_coverage": encounter.insurance_coverage,
-							"patient_insurance_policy": coverage_details.policy_number,
+							"coverage_eligibility": encounter.coverage_eligibility,
+							"policy_number": coverage_details.policy_number,
 							"insurance_payor": coverage_details.insurance_payor,
 							"service": coverage_details.item_code,
 							"rate": coverage_details.price_list_rate,
@@ -327,10 +327,10 @@ def get_lab_tests_to_invoice(patient, company):
 		)
 		if is_billable:
 			coverage_details = None
-			if lab_test.insurance_coverage:
+			if lab_test.coverage_eligibility:
 				coverage_details = frappe.get_cached_value(
-					"Patient Insurance Coverage",
-					lab_test.insurance_coverage,
+					"Insurance Coverage Eligibility",
+					lab_test.coverage_eligibility,
 					[
 						"status",
 						"coverage",
@@ -356,8 +356,8 @@ def get_lab_tests_to_invoice(patient, company):
 					{
 						"reference_type": "Lab Test",
 						"reference_name": lab_test.name,
-						"insurance_coverage": lab_test.insurance_coverage,
-						"patient_insurance_policy": coverage_details.policy_number,
+						"coverage_eligibility": lab_test.coverage_eligibility,
+						"policy_number": coverage_details.policy_number,
 						"insurance_payor": coverage_details.insurance_payor,
 						"service": coverage_details.item_code,
 						"rate": coverage_details.price_list_rate,
@@ -397,10 +397,10 @@ def get_clinical_procedures_to_invoice(patient, company):
 		)
 		if procedure.procedure_template and is_billable:
 			coverage_details = None
-			if procedure.insurance_coverage:
+			if procedure.coverage_eligibility:
 				coverage_details = frappe.get_cached_value(
-					"Patient Insurance Coverage",
-					procedure.insurance_coverage,
+					"Insurance Coverage Eligibility",
+					procedure.coverage_eligibility,
 					[
 						"status",
 						"coverage",
@@ -426,8 +426,8 @@ def get_clinical_procedures_to_invoice(patient, company):
 					{
 						"reference_type": "Clinical Procedure",
 						"reference_name": procedure.name,
-						"insurance_coverage": procedure.insurance_coverage,
-						"patient_insurance_policy": coverage_details.policy_number,
+						"coverage_eligibility": procedure.coverage_eligibility,
+						"policy_number": coverage_details.policy_number,
 						"insurance_payor": coverage_details.insurance_payor,
 						"service": coverage_details.item_code,
 						"rate": coverage_details.price_list_rate,
@@ -669,11 +669,11 @@ def get_emergency_occupancy_qty(occupancy, unit_type):
 
 
 def get_emergency_coverage_line(occupancy, company):
-	if not occupancy.insurance_coverage:
+	if not occupancy.coverage_eligibility:
 		return None
 	coverage = frappe.get_cached_value(
-		"Patient Insurance Coverage",
-		occupancy.insurance_coverage,
+		"Insurance Coverage Eligibility",
+		occupancy.coverage_eligibility,
 		[
 			"status",
 			"coverage",
@@ -698,8 +698,8 @@ def get_emergency_coverage_line(occupancy, company):
 	return {
 		"reference_type": "Emergency Occupancy",
 		"reference_name": occupancy.name,
-		"insurance_coverage": occupancy.insurance_coverage,
-		"patient_insurance_policy": coverage.policy_number,
+		"coverage_eligibility": occupancy.coverage_eligibility,
+		"policy_number": coverage.policy_number,
 		"insurance_payor": coverage.insurance_payor,
 		"service": coverage.item_code,
 		"rate": coverage.price_list_rate,
@@ -764,10 +764,10 @@ def get_therapy_sessions_to_invoice(patient, company):
 			):
 				# insurance
 				coverage_details = None
-				if therapy.insurance_coverage:
+				if therapy.coverage_eligibility:
 					coverage_details = frappe.get_cached_value(
-						"Patient Insurance Coverage",
-						therapy.insurance_coverage,
+						"Insurance Coverage Eligibility",
+						therapy.coverage_eligibility,
 						[
 							"status",
 							"coverage",
@@ -793,8 +793,8 @@ def get_therapy_sessions_to_invoice(patient, company):
 							{
 								"reference_type": "Therapy Session",
 								"reference_name": therapy.name,
-								"patient_insurance_policy": coverage_details.policy_number,
-								"insurance_coverage": therapy.insurance_coverage,
+								"policy_number": coverage_details.policy_number,
+								"coverage_eligibility": therapy.coverage_eligibility,
 								"insurance_payor": therapy.insurance_payor,
 								"service": coverage_details.item_code,
 								"rate": coverage_details.price_list_rate,
@@ -847,10 +847,10 @@ def get_service_requests_to_invoice(patient, company):
 			billable_order_qty = service_request.get("quantity", 1) - service_request.get("qty_invoiced", 0)
 
 			coverage_details = None
-			if service_request.insurance_coverage:
+			if service_request.coverage_eligibility:
 				coverage_details = frappe.get_cached_value(
-					"Patient Insurance Coverage",
-					service_request.insurance_coverage,
+					"Insurance Coverage Eligibility",
+					service_request.coverage_eligibility,
 					[
 						"status",
 						"coverage",
@@ -879,8 +879,8 @@ def get_service_requests_to_invoice(patient, company):
 					{
 						"reference_type": "Service Request",
 						"reference_name": service_request.name,
-						"patient_insurance_policy": coverage_details.policy_number,
-						"insurance_coverage": service_request.insurance_coverage,
+						"policy_number": coverage_details.policy_number,
+						"coverage_eligibility": service_request.coverage_eligibility,
 						"insurance_payor": service_request.insurance_payor,
 						"service": coverage_details.item_code,
 						"rate": coverage_details.price_list_rate,
@@ -1188,29 +1188,29 @@ def manage_invoice_submit_cancel(doc, method):
 						},
 					)
 		# handle insurance
-		update_insurance_coverage(doc)
+		update_coverage_eligibility(doc)
 
 
-def update_insurance_coverage(sales_invoice):
+def update_coverage_eligibility(sales_invoice):
 	"""
 	Updates Insurance coverage invoice details
 	NOTE: Journal entries should be cancelled by now via Cancel All
 	"""
 	for item in sales_invoice.items:
-		if item.insurance_coverage:
-			coverage = frappe.get_doc("Patient Insurance Coverage", item.insurance_coverage)
+		if item.coverage_eligibility:
+			coverage = frappe.get_doc("Insurance Coverage Eligibility", item.coverage_eligibility)
 			coverage.update_invoice_details(item.qty * -1, item.insurance_coverage_amount * -1)
 
 
 def post_transfer_journal_entry_and_update_coverage(sales_invoice):
 	"""
 	1 - Post Journal Entry to Transfer Patient balance for each coverage
-	2 - Update Insurance Coverage
+	2 - Update Coverage Eligibility
 	TODO: Posting Journal Entries based on Insurance Payor will reduce number of journal entries,
 	but won't be able allow coverage cancel after invoicing. Fix based on feedback
 	"""
 	for item in sales_invoice.items:
-		if not item.insurance_coverage:
+		if not item.coverage_eligibility:
 			continue
 
 		from healthcare.healthcare.doctype.insurance_payor.insurance_payor import (
@@ -1264,7 +1264,7 @@ def post_transfer_journal_entry_and_update_coverage(sales_invoice):
 
 		journal_entry.company = sales_invoice.company
 		journal_entry.posting_date = sales_invoice.posting_date
-		journal_entry.insurance_coverage = item.insurance_coverage
+		journal_entry.coverage_eligibility = item.coverage_eligibility
 
 		for account in jv_accounts:
 			journal_entry.append("accounts", account)
@@ -1272,8 +1272,8 @@ def post_transfer_journal_entry_and_update_coverage(sales_invoice):
 		journal_entry.flags.ignore_permissions = True
 		journal_entry.submit()
 
-		# Update Insurance Coverage
-		coverage = frappe.get_doc("Patient Insurance Coverage", item.insurance_coverage)
+		# Update Coverage Eligibility
+		coverage = frappe.get_doc("Insurance Coverage Eligibility", item.coverage_eligibility)
 		coverage.update_invoice_details(item.qty, item.insurance_coverage_amount)
 
 

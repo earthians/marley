@@ -10,15 +10,15 @@ frappe.ui.form.on("Service Request", {
 			!frm.doc.insurance_policy &&
 			frm.doc.billing_status == "Pending"
 		) {
-			frm.add_custom_button(__("Create Insurance Coverage"), function () {
+			frm.add_custom_button(__("Create Coverage Eligibility"), function () {
 				var d = new frappe.ui.Dialog({
 					title: __("Select Insurance Policy"),
 					fields: [
 						{
-							fieldname: "Patient Insurance Policy",
+							fieldname: "Insurance Policy",
 							fieldtype: "Link",
-							label: __("Patient Insurance Policy"),
-							options: "Patient Insurance Policy",
+							label: __("Insurance Policy"),
+							options: "Insurance Policy",
 							get_query: function () {
 								return {
 									filters: {
@@ -34,7 +34,7 @@ frappe.ui.form.on("Service Request", {
 				d.set_primary_action(__("Create"), function () {
 					d.hide();
 					var data = d.get_values();
-					frm.set_value("insurance_policy", data["Patient Insurance Policy"]);
+					frm.set_value("insurance_policy", data["Insurance Policy"]);
 					frm.save("Update");
 				});
 				d.show();

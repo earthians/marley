@@ -31,7 +31,7 @@
   "insurance_policy",
   "insurance_payor",
   "column_break_49",
-  "insurance_coverage",
+  "coverage_eligibility",
   "coverage_status",
   "source_section",
   "column_break_xmkt",
@@ -410,18 +410,18 @@
    "fieldname": "insurance_policy",
    "fieldtype": "Link",
    "label": "Insurance Policy",
-   "options": "Patient Insurance Policy",
-   "read_only_depends_on": "eval:doc.insurance_coverage"
+   "options": "Insurance Policy",
+   "read_only_depends_on": "eval:doc.coverage_eligibility"
   },
   {
-   "fieldname": "insurance_coverage",
+   "fieldname": "coverage_eligibility",
    "fieldtype": "Link",
-   "label": "Insurance Coverage",
-   "options": "Patient Insurance Coverage",
+   "label": "Coverage Eligibility",
+   "options": "Insurance Coverage Eligibility",
    "read_only": 1
   },
   {
-   "fetch_from": "insurance_coverage.status",
+   "fetch_from": "coverage_eligibility.status",
    "fetch_if_empty": 1,
    "fieldname": "coverage_status",
    "fieldtype": "Data",
@@ -585,7 +585,7 @@
    "link_fieldname": "reference_name"
   }
  ],
- "modified": "2026-12-07 12:00:00.000000",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Patient Appointment",

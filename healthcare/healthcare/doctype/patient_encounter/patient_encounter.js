@@ -318,7 +318,7 @@ frappe.ui.form.on("Patient Encounter", {
 						company: data.message.company,
 						appointment_type: data.message.appointment_type,
 						insurance_policy: data.message.insurance_policy,
-						insurance_coverage: data.message.insurance_coverage,
+						coverage_eligibility: data.message.coverage_eligibility,
 					};
 					frm.set_value(values);
 					frm.set_df_property("patient", "read_only", 1);
@@ -336,7 +336,7 @@ frappe.ui.form.on("Patient Encounter", {
 				inpatient_record: "",
 				inpatient_status: "",
 				insurance_policy: "",
-				insurance_coverage: "",
+				coverage_eligibility: "",
 			};
 			frm.set_value(values);
 			frm.set_df_property("patient", "read_only", 0);

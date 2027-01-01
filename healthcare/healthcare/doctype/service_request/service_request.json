@@ -83,7 +83,7 @@
   "column_break_26",
   "insurance_policy",
   "insurance_payor",
-  "insurance_coverage",
+  "coverage_eligibility",
   "coverage_status"
  ],
  "fields": [
@@ -472,7 +472,7 @@
    "fieldname": "insurance_policy",
    "fieldtype": "Link",
    "label": "Insurance Policy",
-   "options": "Patient Insurance Policy",
+   "options": "Insurance Policy",
    "read_only": 1,
    "search_index": 1
   },
@@ -510,11 +510,11 @@
   },
   {
    "allow_on_submit": 1,
-   "fieldname": "insurance_coverage",
+   "fieldname": "coverage_eligibility",
    "fieldtype": "Link",
-   "label": "Insurance Coverage",
+   "label": "Coverage Eligibility",
    "no_copy": 1,
-   "options": "Patient Insurance Coverage",
+   "options": "Insurance Coverage Eligibility",
    "read_only": 1,
    "read_only_depends_on": "eval:doc.docstatus!=0",
    "search_index": 1
@@ -526,7 +526,7 @@
   },
   {
    "allow_on_submit": 1,
-   "fetch_from": "insurance_coverage.status",
+   "fetch_from": "coverage_eligibility.status",
    "fieldname": "coverage_status",
    "fieldtype": "Data",
    "label": "Coverage Status",
@@ -635,7 +635,7 @@
    "link_fieldname": "service_request"
   }
  ],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Service Request",

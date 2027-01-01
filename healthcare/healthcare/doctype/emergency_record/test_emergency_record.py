@@ -301,9 +301,9 @@ class TestEmergencyRecord(HealthcareTestSuite):
 		]
 		self.assertNotIn(record.occupancies[0].name, occupancy_refs)
 
-	def test_create_insurance_coverage_requires_policy(self):
+	def test_create_coverage_eligibility_requires_policy(self):
 		record = create_emergency_record("_Test Patient")
-		self.assertRaises(frappe.ValidationError, record.create_insurance_coverage)
+		self.assertRaises(frappe.ValidationError, record.create_coverage_eligibility)
 
 	def test_get_active_triage_returns_colour(self):
 		record = create_emergency_record("_Test Patient")

@@ -14,10 +14,11 @@ healthcare.patches.v15_0.create_patient_medical_records_for_observations #25-12-
 healthcare.patches.v16_0.setup_service_request_and_insurance
 healthcare.patches.v16_0.rename_time_block_to_practitioner_availability
 healthcare.patches.v16_0.setup_portal_settings
-healthcare.patches.v16_0.add_patient_role_permissions
+healthcare.patches.v16_0.rename_insurance_doctypes
 healthcare.patches.v16_0.rename_patient_history_page_route
 
 [post_model_sync]
+healthcare.patches.v16_0.rename_insurance_fields
 healthcare.patches.v15_0.rename_field_medical_department_in_appoitment_type_service_item
 healthcare.patches.v15_0.set_default_dynamic_link_dt_for_appointment_type_service_item
 healthcare.patches.v15_0.set_allow_booking_for_in_appointment_type
@@ -54,4 +55,6 @@ healthcare.patches.v16_0.add_patient_to_sales_invoice_item
 healthcare.patches.v16_0.set_invoiced_on_billed_walk_in_results
 healthcare.patches.v16_0.check_out_beds_left_by_a_transfer
 healthcare.patches.v16_0.create_clinical_questionnaires
+healthcare.patches.v16_0.backfill_enable_patient_portal
+healthcare.patches.v16_0.remove_patient_role_permissions
 healthcare.patches.v16_0.set_patient_history_document_type_colors

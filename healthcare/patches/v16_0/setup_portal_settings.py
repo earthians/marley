@@ -2,9 +2,15 @@ import frappe
 
 
 def execute():
-	items_to_remove = ["/personal-details", "/lab-test", "/prescription", "/patient-appointments"]
+	if not frappe.db.exists("DocType", "Portal Settings"):
+		return
 
-	portal_settings = frappe.get_single("Portal Settings")
+	try:
+		portal_settings = frappe.get_single("Portal Settings")
+	except ImportError:
+		return
+
+	items_to_remove = ["/personal-details", "/lab-test", "/prescription", "/patient-appointments"]
 
 	for item in portal_settings.menu:
 		if item.route in items_to_remove:

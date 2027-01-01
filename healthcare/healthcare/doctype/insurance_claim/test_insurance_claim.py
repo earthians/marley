@@ -9,9 +9,9 @@ from frappe.utils import add_years, nowdate, today
 from healthcare.healthcare.doctype.insurance_claim.insurance_claim import create_payment_entry
 from healthcare.healthcare.utils import get_appointments_to_invoice
 from healthcare.tests.factories.billing import (
+	create_insurance_plan,
+	create_insurance_plan_benefit,
 	create_insured_appointment,
-	create_item_insurance_eligibility,
-	create_payor_insurance_eligibility_plan,
 	get_new_insurance_policy,
 	get_new_payor_contract_doc,
 	invoice_insured_appointments,
@@ -30,15 +30,15 @@ class TestInsuranceClaim(HealthcareTestSuite):
 		frappe.db.delete("Patient Appointment", {"appointment_type": "_Test Appointment"})
 		frappe.db.delete("Insurance Payor Contract", {"insurance_payor": "_Test Insurance Payor"})
 
-		eligibility_plan = create_payor_insurance_eligibility_plan()
+		insurance_plan = create_insurance_plan()
 		contract = get_new_payor_contract_doc(today(), add_years(today(), 1))
 		contract.submit()
 
-		insurance_policy = get_new_insurance_policy(self.patient, eligibility_plan)
+		insurance_policy = get_new_insurance_policy(self.patient, insurance_plan)
 		insurance_policy.submit()
 
 		appointment_type = "_Test Appointment Type"
-		create_item_insurance_eligibility("Service", "Appointment Type", appointment_type, eligibility_plan)
+		create_insurance_plan_benefit("Service", "Appointment Type", appointment_type, insurance_plan)
 
 		# Book Appointment and Invoice
 		# invoice total 400 (after 20% discount) coverage 80%
@@ -73,15 +73,15 @@ class TestInsuranceClaim(HealthcareTestSuite):
 		self.assertEqual(claim_dict.paid_amount, 192)
 
 	def test_payment_entry_validates_and_links_claim_fields(self):
-		eligibility_plan = create_payor_insurance_eligibility_plan()
+		insurance_plan = create_insurance_plan()
 		contract = get_new_payor_contract_doc(today(), add_years(today(), 1))
 		contract.submit()
 
-		insurance_policy = get_new_insurance_policy(self.patient, eligibility_plan)
+		insurance_policy = get_new_insurance_policy(self.patient, insurance_plan)
 		insurance_policy.submit()
 
 		appointment_type = "_Test Appointment Type"
-		create_item_insurance_eligibility("Service", "Appointment Type", appointment_type, eligibility_plan)
+		create_insurance_plan_benefit("Service", "Appointment Type", appointment_type, insurance_plan)
 
 		appointment = create_insured_appointment(
 			self.patient, self.practitioner, nowdate(), appointment_type, insurance_policy.name
@@ -92,30 +92,30 @@ class TestInsuranceClaim(HealthcareTestSuite):
 		invoice_insured_appointments(appointment, appointments_to_invoice)
 
 		claim_name, claim_doc = create_insurance_claim(self.patient, insurance_policy.name)
-		journal_entry = claim_doc.coverages[0].journal_entry
+		journal_entry = claim_doc.items[0].journal_entry
 		self.assertEqual(
-			frappe.db.get_value("Journal Entry", journal_entry, "insurance_coverage"),
-			appointment.insurance_coverage,
+			frappe.db.get_value("Journal Entry", journal_entry, "coverage_eligibility"),
+			appointment.coverage_eligibility,
 		)
 
 		payment_entry_dict = create_payment_entry(claim_doc)
 		payment_entry_dict["references"][0]["insurance_claim"] = None
-		payment_entry_dict["references"][0]["insurance_claim_coverage"] = None
+		payment_entry_dict["references"][0]["insurance_claim_item"] = None
 
 		# Reject Payment Entry when the claim coverage is not Approved
-		claim_doc.coverages[0].status = "Submitted"
+		claim_doc.items[0].status = "Submitted"
 		claim_doc.save()
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc(copy.deepcopy(payment_entry_dict)).insert()
 
 		# Populate claim links on validate once Approved and update paid_amount on submit
-		claim_doc.coverages[0].status = "Approved"
+		claim_doc.items[0].status = "Approved"
 		claim_doc.save()
 		payment_entry_doc = frappe.get_doc(payment_entry_dict).insert()
 		self.assertEqual(payment_entry_doc.references[0].insurance_claim, claim_name)
 		self.assertEqual(
-			payment_entry_doc.references[0].insurance_claim_coverage,
-			claim_doc.coverages[0].name,
+			payment_entry_doc.references[0].insurance_claim_item,
+			claim_doc.items[0].name,
 		)
 
 		payment_entry_doc.submit()
@@ -139,11 +139,11 @@ def create_insurance_claim(patient, insurance_policy):
 	claim.patient = patient
 	claim.insurance_policy = insurance_policy
 	claim.valid_till = add_years(today(), 1)
-	claim.get_coverages()
+	claim.get_claim_items()
 	claim.save()
 	claim.submit()
 	claim.reload()
-	claim.coverages[0].status = "Approved"
+	claim.items[0].status = "Approved"
 	claim.save()
 
 	return claim.name, claim

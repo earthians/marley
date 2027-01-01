@@ -17,6 +17,9 @@ from healthcare.controllers.service_request_controller import (
 	set_request_status,
 	validate_order_open,
 )
+from healthcare.healthcare.doctype.insurance_coverage_eligibility.insurance_coverage_eligibility import (
+	make_coverage_eligibility,
+)
 from healthcare.healthcare.doctype.observation.observation import (
 	get_order_reference,
 	get_order_report,
@@ -25,9 +28,6 @@ from healthcare.healthcare.doctype.observation.observation import (
 )
 from healthcare.healthcare.doctype.observation_template.observation_template import (
 	get_observation_template_details,
-)
-from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
-	make_insurance_coverage,
 )
 from healthcare.healthcare.doctype.sample_collection.sample_collection import (
 	create_component_observations,
@@ -69,15 +69,15 @@ class ServiceRequest(ServiceRequestController):
 			)
 
 	def on_submit(self):
-		if self.insurance_policy and not self.insurance_coverage:
-			self.make_insurance_coverage()
+		if self.insurance_policy and not self.coverage_eligibility:
+			self.make_coverage_eligibility()
 
 	def on_update_after_submit(self):
-		if self.billing_status == "Pending" and self.insurance_policy and not self.insurance_coverage:
-			self.make_insurance_coverage()
+		if self.billing_status == "Pending" and self.insurance_policy and not self.coverage_eligibility:
+			self.make_coverage_eligibility()
 
-	def make_insurance_coverage(self):
-		coverage = make_insurance_coverage(
+	def make_coverage_eligibility(self):
+		coverage = make_coverage_eligibility(
 			patient=self.patient,
 			policy=self.insurance_policy,
 			company=self.company,
@@ -90,7 +90,7 @@ class ServiceRequest(ServiceRequestController):
 		if coverage and coverage.get("coverage"):
 			self.db_set(
 				{
-					"insurance_coverage": coverage.get("coverage"),
+					"coverage_eligibility": coverage.get("coverage"),
 					"coverage_status": coverage.get("coverage_status"),
 				}
 			)
@@ -148,8 +148,8 @@ class ServiceRequest(ServiceRequestController):
 		return frappe.db.exists(doctype, {"service_request": self.name, **filters})
 
 	def on_cancel(self):
-		if self.insurance_coverage:
-			coverage = frappe.get_doc("Patient Insurance Coverage", self.insurance_coverage)
+		if self.coverage_eligibility:
+			coverage = frappe.get_doc("Insurance Coverage Eligibility", self.coverage_eligibility)
 			coverage.cancel()
 
 	def set_order_details(self):
@@ -240,7 +240,7 @@ def make_clinical_procedure(service_request: str, appointment: str | None = None
 	doc.invoiced = 1 if service_request.billing_status == "Invoiced" else 0
 	doc.insurance_policy = service_request.insurance_policy
 	doc.insurance_payor = service_request.insurance_payor
-	doc.insurance_coverage = service_request.insurance_coverage
+	doc.coverage_eligibility = service_request.coverage_eligibility
 	doc.coverage_status = service_request.coverage_status
 	doc.consume_stock = procedure_template.consume_stock
 	doc.warehouse = frappe.db.get_value("Company", service_request.company, "default_warehouse")
@@ -296,7 +296,7 @@ def make_lab_test(service_request: str) -> "Document | None":
 	doc.invoiced = 1 if service_request.billing_status == "Invoiced" else 0
 	doc.insurance_policy = service_request.insurance_policy
 	doc.insurance_payor = service_request.insurance_payor
-	doc.insurance_coverage = service_request.insurance_coverage
+	doc.coverage_eligibility = service_request.coverage_eligibility
 	doc.coverage_status = service_request.coverage_status
 
 	return doc

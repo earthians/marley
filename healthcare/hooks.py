@@ -82,6 +82,12 @@ jinja = {
 before_install = "healthcare.install.before_install"
 after_install = "healthcare.setup.setup_healthcare"
 
+# a skipped rename leaves the insurance data in the old tables and columns
+never_skip_patches = [
+	"healthcare.patches.v16_0.rename_insurance_doctypes",
+	"healthcare.patches.v16_0.rename_insurance_fields",
+]
+
 # Uninstallation
 # ------------
 
@@ -291,6 +297,7 @@ standard_portal_menu_items = [
 ]
 
 has_website_permission = {
+	"Diagnostic Report": "healthcare.healthcare.doctype.diagnostic_report.diagnostic_report.has_website_permission",
 	"Lab Test": "healthcare.healthcare.web_form.lab_test.lab_test.has_website_permission",
 	"Patient Encounter": "healthcare.healthcare.web_form.prescription.prescription.has_website_permission",
 	"Patient Appointment": "healthcare.healthcare.web_form.patient_appointments.patient_appointments.has_website_permission",
