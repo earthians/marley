@@ -28,6 +28,7 @@ frappe.ui.form.on("Insurance Coverage Eligibility", {
 				"Clinical Procedure Template",
 				"Therapy Type",
 				"Medication",
+				"Observation Template",
 				"Lab Test Template",
 				"Healthcare Service Unit Type",
 			];
