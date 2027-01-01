@@ -82,7 +82,7 @@
    "color": "Grey",
    "doc_view": "List",
    "label": "Patient History",
-   "link_to": "patient_history",
+   "link_to": "patient-history",
    "type": "Page"
   },
   {

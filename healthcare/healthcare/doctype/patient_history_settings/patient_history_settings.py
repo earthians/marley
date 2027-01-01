@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, cstr
 from frappe.utils.formatters import format_value
 
+from healthcare.healthcare.doctype.observation.observation import get_root_observation
 from healthcare.healthcare.page.patient_history.patient_history import get_patient_history_doctypes
 
 
@@ -77,10 +78,7 @@ def create_medical_record(doc, method=None):
 	if not medical_record_required:
 		return
 
-	reference = doc.name
-	if doc.doctype == "Observation":
-		if doc.parent_observation:
-			reference = doc.parent_observation
+	reference = get_medical_record_reference(doc)
 
 	if frappe.db.exists("Patient Medical Record", {"reference_name": reference}):
 		if doc.doctype == "Observation" and reference:
@@ -100,6 +98,13 @@ def create_medical_record(doc, method=None):
 	medical_record.save(ignore_permissions=True)
 
 
+def get_medical_record_reference(doc):
+	if doc.doctype == "Observation" and doc.parent_observation:
+		return get_root_observation(doc.parent_observation)
+
+	return doc.name
+
+
 def update_medical_record(doc, method=None, reference=None):
 	medical_record_required = validate_medical_record_required(doc)
 	if not medical_record_required:
@@ -107,7 +112,7 @@ def update_medical_record(doc, method=None, reference=None):
 
 	medical_record_id = frappe.db.exists(
 		"Patient Medical Record",
-		{"reference_name": reference if doc.doctype == "Observation" else doc.name},
+		{"reference_name": reference or get_medical_record_reference(doc)},
 	)
 
 	if medical_record_id:

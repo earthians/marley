@@ -13,6 +13,7 @@ from healthcare.healthcare.doctype.clinical_questionnaire.clinical_questionnaire
 from healthcare.healthcare.doctype.medication_class.medication_class_seed import (
 	create_medication_classes,
 )
+from healthcare.healthcare.page.patient_history.patient_history import DEFAULT_DOCUMENT_TYPE_COLORS
 
 
 data = {
@@ -1067,7 +1068,12 @@ def setup_patient_history_settings():
 	for dt, config in configuration.items():
 		settings.append(
 			"standard_doctypes",
-			{"document_type": dt, "date_fieldname": config[0], "selected_fields": json.dumps(config[1])},
+			{
+				"document_type": dt,
+				"date_fieldname": config[0],
+				"selected_fields": json.dumps(config[1]),
+				"color": DEFAULT_DOCUMENT_TYPE_COLORS.get(dt),
+			},
 		)
 	settings.save()
 

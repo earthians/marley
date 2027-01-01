@@ -36,7 +36,7 @@ frappe.ui.form.on('Patient', {
 
 			frm.add_custom_button(__('Patient History'), function() {
 				frappe.route_options = {'patient': frm.doc.name};
-				frappe.set_route('patient_history');
+				frappe.set_route('patient-history');
 			}, __('View'));
 		}
 

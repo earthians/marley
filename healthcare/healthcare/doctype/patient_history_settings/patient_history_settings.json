@@ -21,17 +21,18 @@
    "options": "Patient History Custom Document Type"
   },
   {
+   "cannot_add_rows": 1,
+   "cannot_delete_rows": 1,
    "fieldname": "standard_doctypes",
    "fieldtype": "Table",
    "label": "Standard Document Types",
-   "options": "Patient History Standard Document Type",
-   "read_only": 1
+   "options": "Patient History Standard Document Type"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2025-12-25 09:36:37.348884",
+ "modified": "2026-12-24 12:45:00.000000",
  "modified_by": "Administrator",
  "module": "Healthcare",
  "name": "Patient History Settings",

@@ -157,7 +157,7 @@ class PatientProgress {
 			frappe.route_options = {
 				patient: this.patient_id,
 			};
-			frappe.set_route("patient_history");
+			frappe.set_route("patient-history");
 		});
 	}
 

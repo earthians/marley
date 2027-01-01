@@ -397,7 +397,7 @@
    "is_default_module": 0,
    "keep_closed": 0,
    "label": "Patient History",
-   "link_to": "patient_history",
+   "link_to": "patient-history",
    "link_type": "Page",
    "open_in_new_tab": 0,
    "show_arrow": 0,
