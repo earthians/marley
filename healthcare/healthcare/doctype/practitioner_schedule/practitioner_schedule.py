@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import time_diff
+from frappe.utils import to_timedelta
 
 
 class PractitionerSchedule(Document):
@@ -12,15 +12,17 @@ class PractitionerSchedule(Document):
 		self.name = self.schedule_name
 
 	def validate(self):
-		if self.time_slots:
-			for slots in self.time_slots:
-				if slots.get("from_time") and slots.get("to_time") and slots.get("duration"):
-					time_diff_in_mins = (
-						time_diff(slots.get("from_time"), slots.get("to_time")).total_seconds() / 60
-					)
-					maximum_apps = int(abs(time_diff_in_mins) / slots.get("duration"))
-					if (slots.get("maximum_appointments") or 0) > maximum_apps:
-						msg = _("Maximum appointments cannot be more than {0} in row #{1}").format(
-							maximum_apps, slots.get("idx")
-						)
-						frappe.throw(msg)
+		for slot in self.time_slots or []:
+			start, end = slot.get("from_time"), slot.get("to_time")
+			duration = slot.get("duration")
+			# A midnight Time can be timedelta(0) on a reloaded schedule.
+			if start in (None, "") or end in (None, "") or not duration:
+				continue
+
+			interval = to_timedelta(end) - to_timedelta(start)
+			maximum_apps = int(abs(interval.total_seconds()) / 60 / duration)
+			if (slot.get("maximum_appointments") or 0) > maximum_apps:
+				msg = _("Maximum appointments cannot be more than {0} in row #{1}").format(
+					maximum_apps, slot.get("idx")
+				)
+				frappe.throw(msg)
