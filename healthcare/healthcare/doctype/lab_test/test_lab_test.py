@@ -173,3 +173,35 @@ def create_sales_invoice():
 
 	sales_invoice.submit()
 	return sales_invoice
+
+
+class TestLabTestPrint(HealthcareTestSuite):
+	LAB_USER = "lab_permissions@marleyhealth.io"
+	PRINT_FORMAT = "Lab Test Print"
+
+	def _descriptive_lab_test(self):
+		# a descriptive Lab Test with every result value filled so it can be submitted
+		template = frappe.get_doc("Lab Test Template", "_Test Lab Test - without Sample")
+		lab_test = create_lab_test(template)
+		for item in lab_test.descriptive_test_items:
+			if not item.result_value:
+				item.result_value = "1"
+		return lab_test
+
+	def test_draft_lab_test_print_escapes_lab_test_particulars(self):
+		payload = "<script>LAB_PARTICULARS</script>"
+		frappe.set_user(self.LAB_USER)
+		try:
+			lab_test = self._descriptive_lab_test()
+			lab_test.descriptive_test_items[0].lab_test_particulars = payload
+			lab_test.save()  # left as a draft: the worksheet branch renders particulars
+		finally:
+			frappe.set_user("Administrator")
+
+		printed = frappe.get_print("Lab Test", lab_test.name, self.PRINT_FORMAT)
+		self.assertNotIn(
+			payload,
+			printed,
+			msg="a draft lab test's particulars must be HTML-escaped in the Lab Test Print format",
+		)
+		self.assertIn("&lt;script&gt;LAB_PARTICULARS", printed)

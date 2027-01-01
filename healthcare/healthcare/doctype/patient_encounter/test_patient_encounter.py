@@ -156,3 +156,64 @@ class TestPrescriptionDates(HealthcareTestSuite):
 		dates = get_prescription_dates("1 Month", "2028-02-27")
 
 		self.assertEqual((len(dates), str(dates[-1])), (30, "2028-03-27"))
+
+
+class TestPatientEncounterPrint(HealthcareTestSuite):
+	PHYSICIAN = "gp@marleyhealth.io"
+	PRINT_FORMAT = "Encounter Print"
+
+	def _encounter(self):
+		from frappe.utils import getdate, nowtime
+
+		encounter = frappe.new_doc("Patient Encounter")
+		encounter.appointment_type = "_Test Appointment Type"
+		encounter.patient = "_Test Patient"
+		encounter.practitioner = "_Test Healthcare Practitioner 2"
+		encounter.encounter_date = getdate()
+		encounter.encounter_time = nowtime()
+		encounter.company = "_Test Company"
+		return encounter
+
+	def test_encounter_print_escapes_the_encounter_comment(self):
+		payload = "<script>ENCOUNTER_COMMENT</script>"
+		frappe.set_user(self.PHYSICIAN)
+		try:
+			encounter = self._encounter()
+			encounter.encounter_comment = payload
+			encounter.insert()
+		finally:
+			frappe.set_user("Administrator")
+
+		printed = frappe.get_print("Patient Encounter", encounter.name, self.PRINT_FORMAT)
+		self.assertNotIn(
+			payload,
+			printed,
+			msg="a physician's encounter comment must be HTML-escaped in the Encounter Print format, not emitted as raw markup",
+		)
+		self.assertIn("&lt;script&gt;ENCOUNTER_COMMENT", printed)
+
+	def test_encounter_print_escapes_a_lab_prescription_comment(self):
+		payload = "<script>LAB_PRESCRIPTION_COMMENT</script>"
+		template = frappe.get_doc("Lab Test Template", "_Test Lab Test - with Sample")
+		frappe.set_user(self.PHYSICIAN)
+		try:
+			encounter = self._encounter()
+			encounter.append(
+				"lab_test_prescription",
+				{
+					"lab_test_code": template.item,
+					"lab_test_name": template.lab_test_name,
+					"lab_test_comment": payload,
+				},
+			)
+			encounter.insert()
+		finally:
+			frappe.set_user("Administrator")
+
+		printed = frappe.get_print("Patient Encounter", encounter.name, self.PRINT_FORMAT)
+		self.assertNotIn(
+			payload,
+			printed,
+			msg="a lab prescription comment must be HTML-escaped in the Encounter Print format, not emitted as raw markup",
+		)
+		self.assertIn("&lt;script&gt;LAB_PRESCRIPTION_COMMENT", printed)
