@@ -58,3 +58,4 @@ healthcare.patches.v16_0.create_clinical_questionnaires
 healthcare.patches.v16_0.backfill_enable_patient_portal
 healthcare.patches.v16_0.remove_patient_role_permissions
 healthcare.patches.v16_0.set_patient_history_document_type_colors
+healthcare.patches.v16_0.add_clinical_notes_to_patient_history

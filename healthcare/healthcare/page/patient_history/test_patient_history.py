@@ -1,6 +1,7 @@
 # Copyright (c) 2026, ESS LLP and contributors
 
 from datetime import datetime, timedelta
+from unittest.mock import Mock, patch
 
 import frappe
 
@@ -21,6 +22,7 @@ from healthcare.healthcare.page.patient_history.patient_history import (
 	_clean_text,
 	_order_by_record_time,
 	_record_datetime,
+	_reference_details,
 	_set_summary_fields,
 	_subject_fields,
 )
@@ -95,6 +97,68 @@ class TestPatientHistoryOrder(HealthcareTestSuite):
 			_record_datetime("2026-03-01", "Vital Signs", fields),
 			datetime(2026, 3, 1, 0, 0),
 		)
+
+
+class TestClinicalNoteTimeline(HealthcareTestSuite):
+	def test_note_at_midnight_keeps_its_posting_time(self):
+		fields = {"posting_date": "2026-03-01 00:00:00", "creation": "2026-03-02 09:00:00"}
+
+		self.assertEqual(
+			_record_datetime("2026-03-01", "Clinical Note", fields),
+			datetime(2026, 3, 1, 0, 0),
+		)
+		self.assertEqual(
+			_record_datetime("2026-03-02", "Clinical Note", {"creation": fields["creation"]}),
+			datetime(2026, 3, 2, 9, 0),
+		)
+
+	def test_same_day_notes_are_sorted_by_posting_time(self):
+		notes = [
+			frappe._dict(name="morning", posting_date="2026-03-01 09:00:00"),
+			frappe._dict(name="evening", posting_date="2026-03-01 17:00:00"),
+		]
+		rows = [
+			frappe._dict(
+				name=note.name,
+				reference_doctype="Clinical Note",
+				reference_name=note.name,
+				communication_date="2026-03-01",
+				creation=datetime(2026, 3, 2, hour),
+			)
+			for note, hour in zip(notes, (15, 10), strict=True)
+		]
+		with (
+			patch.object(
+				frappe, "get_meta", return_value=Mock(has_field=lambda field: field == "posting_date")
+			),
+			patch.object(frappe, "get_all", return_value=notes),
+		):
+			self.assertEqual([row.name for row in _order_by_record_time(rows)], ["evening", "morning"])
+
+	def test_note_header_uses_source_author_and_posting_time(self):
+		record = frappe._dict(
+			reference_doctype="Clinical Note",
+			reference_name="NOTE-1",
+			communication_date="2026-03-01",
+			owner="Administrator",
+		)
+		note = Mock(
+			as_dict=lambda: {
+				"owner": "note-author@example.com",
+				"posting_date": "2026-03-01 14:30:00",
+			},
+		)
+		with (
+			patch.object(frappe, "db", new=Mock(exists=Mock(return_value=True))),
+			patch.object(frappe, "get_doc", return_value=note),
+			patch.object(frappe, "has_permission", return_value=True),
+			patch.object(patient_history, "get_fullname", return_value="Note Author") as get_fullname,
+		):
+			details = _reference_details(record)
+
+		get_fullname.assert_called_once_with("note-author@example.com")
+		self.assertEqual(details["practitioner_name"], "Note Author")
+		self.assertEqual(details["communication_date"], "2026-03-01 14:30:00")
 
 
 class TestPatientHistoryPermissions(HealthcareTestSuite):

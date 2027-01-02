@@ -9,7 +9,7 @@ from html import unescape
 from html.parser import HTMLParser
 
 import frappe
-from frappe.utils import cint, flt, get_datetime, get_time, getdate, strip_html_tags
+from frappe.utils import cint, flt, get_datetime, get_fullname, get_time, getdate, strip_html_tags
 
 from healthcare.healthcare.page.patient_history.observation_results import (
 	get_abnormal_observations,
@@ -133,6 +133,25 @@ def get_filters(name, document_types=None, date_range=None):
 	return filters
 
 
+def _get_visible_history_rows(patient, filters, fields, *, order_by=None):
+	query = frappe.get_list(
+		"Patient Medical Record",
+		filters=filters,
+		fields=fields,
+		order_by=order_by,
+		limit_page_length=0,
+		run=False,
+	)
+	record = frappe.qb.DocType("Patient Medical Record")
+	visible = record.reference_doctype.isnull() | (record.reference_doctype != "Clinical Note")
+	if frappe.has_permission("Clinical Note", "read"):
+		readable_notes = frappe.get_list(
+			"Clinical Note", filters={"patient": patient}, fields=["name"], order_by="", run=False
+		)
+		visible |= record.reference_name.isin(readable_notes)
+	return query.where(visible).run(as_dict=True)
+
+
 def _temperature_celsius(value):
 	if value in (None, ""):
 		return None
@@ -149,6 +168,7 @@ def _join(parts, separator=" · "):
 
 RECORD_TIME_FIELDS = {
 	"Patient Encounter": ("encounter_date", "encounter_time"),
+	"Clinical Note": ("posting_date", None),
 	"Vital Signs": ("signs_date", "signs_time"),
 	"Clinical Procedure": ("start_date", "start_time"),
 	"Therapy Session": ("start_date", "start_time"),
@@ -159,9 +179,15 @@ RECORD_TIME_FIELDS = {
 
 def _record_datetime(date_value, doctype, fields):
 	date_field, time_field = RECORD_TIME_FIELDS.get(doctype, (None, None))
-	if not (date_field and fields.get(date_field)):
+	if not date_field:
 		return date_value
 	try:
+		if time_field is None:
+			# The source field already contains both date and time.
+			source_datetime = fields.get(date_field) or fields.get("creation")
+			return (get_datetime(source_datetime) or date_value) if source_datetime else date_value
+		if not fields.get(date_field):
+			return date_value
 		current = get_datetime(date_value) if date_value else None
 		if not current or current.time() == time.min:
 			fallback_time = fields.get(time_field)
@@ -182,7 +208,7 @@ def _order_by_record_time(rows):
 		if not names:
 			continue
 		meta = frappe.get_meta(doctype)
-		fields = [field for field in (date_field, time_field) if meta.has_field(field)]
+		fields = [field for field in (date_field, time_field) if field and meta.has_field(field)]
 		for source in frappe.get_all(
 			doctype,
 			filters={"name": ["in", names]},
@@ -222,6 +248,8 @@ def _reference_details(record):
 		practitioner = frappe.db.get_value(
 			"Healthcare Practitioner", practitioner_id, "practitioner_name"
 		) or frappe.db.get_value("Healthcare Practitioner", practitioner_id, "name")
+	if doctype == "Clinical Note" and not practitioner and fields.get("owner"):
+		practitioner = get_fullname(fields["owner"])
 	department = (
 		fields.get("medical_department") or fields.get("department") or fields.get("requesting_department")
 	)
@@ -323,14 +351,15 @@ def get_feed(
 	page_length: int = 20,
 ) -> list:
 	frappe.has_permission("Patient", "read", name, throw=True)
-	rows = frappe.get_list(
-		"Patient Medical Record",
-		fields=["name", "communication_date", "reference_doctype", "reference_name", "creation"],
-		filters=get_filters(name, document_types, date_range),
+	rows = _get_visible_history_rows(
+		name,
+		get_filters(name, document_types, date_range),
+		["name", "communication_date", "reference_doctype", "reference_name", "creation"],
 		order_by="communication_date desc, creation desc",
-		limit_page_length=0,
 	)
 	page = [row.name for row in _order_by_record_time(rows)[cint(start) : cint(start) + cint(page_length)]]
+	if not page:
+		return []
 	records = {
 		record.name: record
 		for record in frappe.get_list(
@@ -356,6 +385,7 @@ def get_feed(
 	for record in result:
 		if record.reference_doctype == "Observation" and record.reference_name in observations:
 			record["observation"] = observations[record.reference_name]
+	_add_clinical_note_fields(result)
 	return result
 
 
@@ -370,14 +400,7 @@ def _set_summary_fields(record):
 @frappe.whitelist()
 def get_feed_count(name: str, document_types: str | None = None, date_range: str | None = None) -> int:
 	frappe.has_permission("Patient", "read", name, throw=True)
-	return len(
-		frappe.get_list(
-			"Patient Medical Record",
-			filters=get_filters(name, document_types, date_range),
-			pluck="name",
-			limit_page_length=0,
-		)
-	)
+	return len(_get_visible_history_rows(name, get_filters(name, document_types, date_range), ["name"]))
 
 
 @frappe.whitelist()
@@ -395,13 +418,10 @@ def get_patient_encounter_markers(patient: str) -> list:
 @frappe.whitelist()
 def get_activity_years(patient: str) -> list:
 	frappe.has_permission("Patient", "read", patient, throw=True)
-	dates = frappe.get_list(
-		"Patient Medical Record",
-		filters={"patient": patient, "communication_date": ["is", "set"]},
-		pluck="communication_date",
-		limit_page_length=0,
+	rows = _get_visible_history_rows(
+		patient, {"patient": patient, "communication_date": ["is", "set"]}, ["communication_date"]
 	)
-	return sorted({getdate(value).year for value in dates if value}, reverse=True)
+	return sorted({getdate(row.communication_date).year for row in rows}, reverse=True)
 
 
 @frappe.whitelist()
@@ -410,12 +430,11 @@ def get_activity_summary(
 ) -> list:
 	frappe.has_permission("Patient", "read", patient, throw=True)
 	filters = get_filters(patient, document_types, [from_date, to_date])
-	rows = frappe.get_list(
-		"Patient Medical Record",
-		fields=["communication_date", "reference_doctype", "reference_name"],
-		filters=filters,
+	rows = _get_visible_history_rows(
+		patient,
+		filters,
+		["communication_date", "reference_doctype", "reference_name"],
 		order_by="communication_date asc",
-		limit_page_length=0,
 	)
 	days = defaultdict(lambda: {"date": None, "total": 0, "by_type": {}, "abnormal": False})
 	refs_by_type = defaultdict(dict)
@@ -482,11 +501,62 @@ def get_feed_for_dt(doctype: str, docname: str) -> list:
 	for record in result:
 		record.update(_reference_details(record))
 		_set_summary_fields(record)
+	_add_clinical_note_fields(result)
 	return result
+
+
+def _add_clinical_note_fields(records):
+	note_records = [row for row in records if row.reference_doctype == "Clinical Note"]
+	if not note_records:
+		return
+
+	selected_fields = frappe.db.get_value(
+		"Patient History Standard Document Type", {"document_type": "Clinical Note"}, "selected_fields"
+	)
+	valid_fields = frappe.get_meta("Clinical Note").get_valid_columns()
+	fields = {
+		field["fieldname"]: field["label"]
+		for field in json.loads(selected_fields or "[]")
+		if field["fieldname"] in valid_fields
+	}
+	notes = frappe.get_list(
+		"Clinical Note",
+		filters={"name": ["in", [row.reference_name for row in note_records]]},
+		fields=list(dict.fromkeys(["name", "owner", *fields])),
+		limit_page_length=0,
+	)
+	previews = {note.name: _clinical_note_fields(note, fields) for note in notes}
+	for row in note_records:
+		row.subject = ""
+		row.summary = ""
+		row.summary_fields = previews.get(row.reference_name, [])
+
+
+def _clinical_note_fields(note, fields):
+	preview = []
+	for fieldname, label in fields.items():
+		value = note.get(fieldname)
+		if fieldname == "practitioner":
+			if value:
+				value = (
+					frappe.get_cached_value("Healthcare Practitioner", value, "practitioner_name") or value
+				)
+			elif "practitioner" in note and note.owner:
+				label = "Recorded by"
+				value = get_fullname(note.owner)
+		if value:
+			text = str(value)
+			if fieldname == "note":
+				text = re.sub(r"<br\b[^>]*>|</(?:div|li|p|tr)>", "\n", text, flags=re.IGNORECASE)
+				text = unescape(strip_html_tags(text))
+			if text := text.strip():
+				preview.append({"label": label, "value": text})
+	return preview
 
 
 DEFAULT_DOCUMENT_TYPE_COLORS = {
 	"Patient Encounter": "Sky",
+	"Clinical Note": "Slate",
 	"Vital Signs": "Emerald",
 	"Observation": "Amber",
 	"Clinical Procedure": "Indigo",
