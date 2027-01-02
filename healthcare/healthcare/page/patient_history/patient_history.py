@@ -556,6 +556,7 @@ def _clinical_note_fields(note, fields):
 
 DEFAULT_DOCUMENT_TYPE_COLORS = {
 	"Patient Encounter": "Sky",
+	"Clinical Note": "Slate",
 	"Vital Signs": "Emerald",
 	"Observation": "Amber",
 	"Clinical Procedure": "Indigo",
