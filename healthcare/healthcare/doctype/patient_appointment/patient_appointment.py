@@ -172,6 +172,7 @@ class PatientAppointment(Document):
 					"appointment_time": self.appointment_time,
 					"appointment_for": self.appointment_for,
 					"appointment_based_on_check_in": True,
+					"status": ["!=", "Cancelled"],
 					"name": ["!=", self.name],
 				}
 			):

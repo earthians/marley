@@ -945,6 +945,25 @@ class TestPatientAppointment(HealthcareTestSuite):
 		su_appointment_1.save()
 		self.assertEqual(su_appointment_1.position_in_queue, 2)
 
+	def test_cancelled_check_in_appointment_can_be_booked_again(self):
+		from healthcare.healthcare.doctype.patient_appointment.patient_appointment import OverlapError
+
+		def book(save=1):
+			return create_appointment(
+				self.patient,
+				self.practitioner,
+				nowdate(),
+				save=save,
+				appointment_based_on_check_in=True,
+				appointment_time="09:00",
+			)
+
+		update_status(book().name, "Cancelled")
+		self.assertEqual(book().status, "Open")
+
+		# the new appointment still blocks another one
+		self.assertRaises(OverlapError, book(save=0).save)
+
 	def test_appointment_against_an_order(self):
 		frappe.db.set_single_value("Healthcare Settings", "show_payment_popup", 0)
 		appointment = create_appointment(self.patient, self.practitioner, nowdate())
