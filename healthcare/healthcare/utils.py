@@ -1581,7 +1581,7 @@ def render_docs_as_html(docs: str | list):
 	docs_html = "<div class='col-md-12 col-sm-12 text-muted'>"
 	for doc in docs:
 		docs_html += render_doc_as_html(doc["doctype"], doc["docname"])["html"] + "<br/>"
-		return {"html": docs_html}
+	return {"html": docs_html}
 
 
 @frappe.whitelist()
