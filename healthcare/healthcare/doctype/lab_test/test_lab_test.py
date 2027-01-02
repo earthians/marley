@@ -17,6 +17,40 @@ from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestLabTest(HealthcareTestSuite):
+
+	def test_get_employee_by_user_id_needs_read_permission(self):
+		from healthcare.healthcare.doctype.lab_test.lab_test import get_employee_by_user_id
+
+		staff = "_test_emp_user@example.com"
+		if not frappe.db.exists("User", staff):
+			frappe.get_doc(
+				{"doctype": "User", "email": staff, "first_name": "Emp", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+		if not frappe.db.exists("Employee", {"user_id": staff}):
+			frappe.get_doc(
+				{
+					"doctype": "Employee",
+					"first_name": "Emp",
+					"gender": "Female",
+					"date_of_birth": "1990-01-01",
+					"date_of_joining": "2020-01-01",
+					"status": "Active",
+					"company": "_Test Company",
+					"user_id": staff,
+				}
+			).insert(ignore_permissions=True)
+
+		other = "_test_no_healthcare@example.com"
+		if not frappe.db.exists("User", other):
+			frappe.get_doc(
+				{"doctype": "User", "email": other, "first_name": "No Healthcare", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+
+		frappe.set_user(other)
+		try:
+			self.assertRaises(frappe.PermissionError, get_employee_by_user_id, staff)
+		finally:
+			frappe.set_user("Administrator")
 	def test_lab_test_item(self):
 		lab_template = frappe.get_doc("Lab Test Template", "_Test Lab Test - with Sample")
 		self.assertTrue(frappe.db.exists("Item", lab_template.item))
