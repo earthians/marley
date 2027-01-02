@@ -168,6 +168,7 @@ def _join(parts, separator=" · "):
 
 RECORD_TIME_FIELDS = {
 	"Patient Encounter": ("encounter_date", "encounter_time"),
+	"Clinical Note": ("posting_date", None),
 	"Vital Signs": ("signs_date", "signs_time"),
 	"Clinical Procedure": ("start_date", "start_time"),
 	"Therapy Session": ("start_date", "start_time"),
@@ -178,9 +179,15 @@ RECORD_TIME_FIELDS = {
 
 def _record_datetime(date_value, doctype, fields):
 	date_field, time_field = RECORD_TIME_FIELDS.get(doctype, (None, None))
-	if not (date_field and fields.get(date_field)):
+	if not date_field:
 		return date_value
 	try:
+		if time_field is None:
+			# The source field already contains both date and time.
+			source_datetime = fields.get(date_field) or fields.get("creation")
+			return (get_datetime(source_datetime) or date_value) if source_datetime else date_value
+		if not fields.get(date_field):
+			return date_value
 		current = get_datetime(date_value) if date_value else None
 		if not current or current.time() == time.min:
 			fallback_time = fields.get(time_field)
@@ -201,7 +208,7 @@ def _order_by_record_time(rows):
 		if not names:
 			continue
 		meta = frappe.get_meta(doctype)
-		fields = [field for field in (date_field, time_field) if meta.has_field(field)]
+		fields = [field for field in (date_field, time_field) if field and meta.has_field(field)]
 		for source in frappe.get_all(
 			doctype,
 			filters={"name": ["in", names]},
@@ -241,6 +248,8 @@ def _reference_details(record):
 		practitioner = frappe.db.get_value(
 			"Healthcare Practitioner", practitioner_id, "practitioner_name"
 		) or frappe.db.get_value("Healthcare Practitioner", practitioner_id, "name")
+	if doctype == "Clinical Note" and not practitioner and fields.get("owner"):
+		practitioner = get_fullname(fields["owner"])
 	department = (
 		fields.get("medical_department") or fields.get("department") or fields.get("requesting_department")
 	)
