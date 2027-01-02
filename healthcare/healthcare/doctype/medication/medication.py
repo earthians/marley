@@ -95,7 +95,6 @@ class Medication(Document):
 				if item.is_billable:
 					if item.change_in_item:
 						item_doc = frappe.get_doc("Item", {"name": item.item_code})
-						item_doc.item_name = item.item_code
 						item_doc.item_group = item.item_group
 						item_doc.description = item.description
 						item_doc.stock_uom = item.stock_uom
@@ -154,7 +153,6 @@ def insert_item(doc, item):
 					item.item_code, item.stock_uom, item_doc.stock_uom
 				)
 			)
-		item_doc.item_name = item.item_code  # also update the name and description of existing item
 		item_doc.description = item.description
 
 	if item.get("gst_hsn_code"):
