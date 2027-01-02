@@ -987,6 +987,20 @@ class TestObservation(HealthcareTestSuite):
 						self.assertEqual(observation.docstatus, 1)
 						self.assertEqual(observation.result, value)
 
+	def test_last_of_several_results_for_one_observation_is_kept(self):
+		template = create_observation_template("_Test Repeated Result", sample_required=False)
+		template.permitted_data_type = "Numeric"
+		template.abbr = "TRepeated"
+		template.save()
+		for sent in (["10", "20"], ["10", "20", "10"]):
+			with self.subTest(sent=sent):
+				observation = self.create_lab_observation(self.get_test_patient(), template.name, "", "Numeric")
+				record_observation_result(
+					json.dumps([{"observation": observation.name, "result": result} for result in sent])
+				)
+				observation.reload()
+				self.assertEqual(observation.result, sent[-1])
+
 	def test_grouped_numeric_results_require_valid_thousands_separators(self):
 		for data_type in ("Numeric", "Quantity"):
 			self.assertTrue(is_numbers_with_exceptions("12,000.00", data_type))
